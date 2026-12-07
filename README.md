@@ -1,81 +1,110 @@
 # LectureNote
 
-Gravador de aulas para macOS (Apple Silicon), inspirado no layout do Otter, mas **gratuito e sem limite de minutos**:
-a transcrição corre no teu Mac com o whisper.cpp (Metal), e os resumos e o chat usam APIs de IA gratuitas,
-com fallback automático para o Ollama local.
+Gravador de aulas para desktop com transcrição em tempo real, resumos e chat com IA. Funciona no macOS (Apple Silicon) e no Windows.
 
-## Instalação (uma vez)
+Criei-o porque as apps deste género (Otter, Notta, etc.) limitam os minutos por mês ou cobram subscrição. No LectureNote a transcrição corre no teu computador, sem limites. A parte de IA usa os planos gratuitos de vários fornecedores e passa sozinha para o seguinte quando um deles falha.
+
+---
+
+## Funcionalidades
+
+- **Transcrição em tempo real e offline** com [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (Metal no Mac). O texto aparece enquanto o professor fala.
+- **Segunda passagem automática**: cada parágrafo é re-transcrito com um modelo maior quando fecha, o que melhora bastante a precisão em português.
+- **Deteção de idioma**: Português, English e Nederlands.
+- **Distinguir vozes** (diarização) com sherpa-onnx, para separar quem está a falar.
+- **Resumos, esquemas e chat sobre a aula**, com streaming da resposta.
+- **Chat global** para fazer perguntas sobre todas as aulas ao mesmo tempo.
+- **IA híbrida e gratuita**: Gemini, Groq, Cerebras, OpenRouter, Mistral, NVIDIA NIM, SambaNova, Z.ai, e modo offline com Ollama ou LM Studio.
+- **Durante a aula** podes destacar momentos, escrever notas, comentar e capturar slides do ecrã.
+- **Pesquisa instantânea** (`⌘K`) em todas as transcrições (SQLite FTS5).
+- **Importar áudio** já gravado e **exportar** para Markdown ou PDF.
+- **Tema claro e escuro**, atalhos de teclado para tudo.
+
+## Stack
+
+| Camada | Tecnologia |
+| --- | --- |
+| App | Electron |
+| Interface | React 18, Vite, Tailwind CSS, Zustand |
+| Transcrição | whisper.cpp (`whisper-server`), ffmpeg |
+| Vozes | sherpa-onnx |
+| Dados | SQLite (better-sqlite3) com FTS5 |
+| IA | APIs compatíveis com OpenAI + Gemini + Ollama |
+
+## Instalação
+
+### macOS (Apple Silicon)
 
 ```bash
+git clone https://github.com/Luziferri/LectureNote.git
+cd LectureNote
 chmod +x scripts/setup-mac.sh && ./scripts/setup-mac.sh
 ```
 
-Isto faz:
+O script instala o `whisper-cpp` e o `ffmpeg` via Homebrew, descarrega os modelos do Whisper e corre o `npm install`. Os modelos também podem ser descarregados dentro da app em **Definições › Transcrição**.
 
-```bash
-brew install whisper-cpp ffmpeg
-# modelos em ~/Library/Application Support/LectureNote/models
-curl -L -o ~/Library/Application\ Support/LectureNote/models/ggml-base.bin  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
-curl -L -o ~/Library/Application\ Support/LectureNote/models/ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
-npm install
-```
+### Comandos
 
-Os modelos também se descarregam dentro da app (Definições › Transcrição).
-
-## Usar
-
-| Comando | O quê |
+| Comando | Descrição |
 | --- | --- |
-| `npm run dev` | Vite + Electron com hot reload |
-| `npm start` | compila a interface e abre a app |
-| `npm run build:mac` | gera `release/LectureNote-1.0.0-arm64.dmg` e `.zip` (Apple Silicon) |
+| `npm run dev` | Modo de desenvolvimento com hot reload |
+| `npm start` | Compila a interface e abre a app |
+| `npm run build:mac` | Gera o `.dmg` e o `.zip` para Apple Silicon |
+| `npm run build:win` | Gera a versão para Windows (x64) |
+| `npm run push-update` | Atualiza a app instalada sem a reinstalar |
 
-A app gerada não é assinada com um Developer ID (é assinada ad-hoc). Na primeira abertura: botão direito na app › **Abrir**,
-ou `xattr -cr /Applications/LectureNote.app`.
+> A app não é assinada com um Developer ID. Na primeira abertura no Mac: botão direito na app › **Abrir**, ou `xattr -cr /Applications/LectureNote.app`.
+
+## Configurar a IA
+
+Em **Definições › Inteligência artificial** colas as keys dos fornecedores que quiseres usar (todos têm plano gratuito) e escolhes a ordem. Se um fornecedor falhar ou chegar ao limite, a app passa ao seguinte. Sem internet, usa o Ollama ou o LM Studio local.
+
+As keys ficam encriptadas com o Keychain do sistema (`safeStorage`) e nunca saem do teu computador, exceto para o fornecedor respetivo.
 
 ## Como funciona a transcrição
 
-1. O renderer captura o microfone a 16 kHz mono (AudioWorklet) e corta blocos de ~3 s no ponto mais silencioso.
-2. O processo principal grava tudo num `.pcm` (que vira `.wav` no fim, com seek) e envia cada bloco ao
-   **`whisper-server`**, que fica com o modelo carregado: o texto aparece quase em tempo real.
-3. Se o Whisper se atrasar, os blocos em espera são juntos numa só chamada (o custo por chamada é quase fixo).
-4. **Segunda passagem:** quando um parágrafo fecha (~15–30 s), é re-transcrito inteiro com o modelo `small`
-   e o texto provisório é substituído. Fica muito mais preciso em português.
-5. Em modo **Automático**, o idioma é detetado uma vez (≈8 s de fala) e depois fixado. Idiomas no menu: Português, English, Nederlands.
+1. O microfone é capturado a 16 kHz mono num AudioWorklet e cortado em blocos de ~3 s, sempre no ponto mais silencioso.
+2. Cada bloco vai para um `whisper-server` que mantém o modelo carregado em memória, por isso a latência é baixa.
+3. Se o Whisper se atrasar, os blocos em espera são juntos numa só chamada.
+4. Quando um parágrafo fecha (15–30 s), é re-transcrito inteiro com o modelo `small` e o texto provisório é substituído.
+5. No modo automático, o idioma é detetado nos primeiros segundos de fala e depois fica fixo.
 
-Atalhos durante a aula: `⇧⌘P` pausa, `⇧⌘M` silenciar, `⇧⌘H` destacar, `⇧⌘C` nota, `⇧⌘S` capturar slide, `⇧⌘.` parar.
-Global: `⌘N` nova aula, `⌘K` pesquisa, `⌘O` importar áudio, `⇧⌘L` tema, `⌘,` definições.
+## Atalhos
 
-## IA híbrida (grátis)
+| Durante a aula | | Geral | |
+| --- | --- | --- | --- |
+| `⇧⌘P` | Pausar | `⌘N` | Nova aula |
+| `⇧⌘M` | Silenciar | `⌘K` | Pesquisar |
+| `⇧⌘H` | Destacar | `⌘O` | Importar áudio |
+| `⇧⌘C` | Nota | `⇧⌘L` | Mudar tema |
+| `⇧⌘S` | Capturar slide | `⌘,` | Definições |
+| `⇧⌘.` | Parar | | |
 
-Definições › Inteligência artificial. Ordem por defeito (podes mudá-la):
+## Onde ficam os dados
 
-1. **Google AI Studio**, `gemini-2.5-flash`: key em https://aistudio.google.com/apikey
-2. **Groq**, `llama-3.3-70b-versatile`: key em https://console.groq.com/keys
-3. **OpenRouter**, `meta-llama/llama-3.3-70b-instruct:free`: key em https://openrouter.ai/keys
-4. **Ollama** em `http://localhost:11434`, offline (`ollama pull llama3.2`). Se o modelo configurado não existir, usa o primeiro modelo de texto instalado.
+Tudo é guardado localmente em `~/Library/Application Support/LectureNote/` (no Windows, em `%APPDATA%\LectureNote`):
 
-Se um fornecedor falhar ou atingir o limite, passa ao seguinte. As keys ficam encriptadas com o Keychain (safeStorage).
+- `lecturenote.db`: aulas, transcrições, destaques, notas, resumos e conversas
+- `audio/`, `images/`, `models/`
 
-## Dados
-
-Tudo em `~/Library/Application Support/LectureNote/`: `lecturenote.db` (SQLite: aulas, transcrições com FTS5,
-destaques, notas, resumos, conversas), `audio/`, `images/`, `models/`.
-
-## Estrutura
+## Estrutura do projeto
 
 ```
 electron/
-  main.cjs       janela hiddenInset, menu nativo, IPC, pipeline de gravação, captura de slides, protocolo lnmedia://
-  preload.cjs    API segura window.ln (contextIsolation + sandbox)
-  db.cjs         SQLite (better-sqlite3) + pesquisa FTS5
-  whisper.cjs    whisper-server/whisper-cli, deteção de idioma, download de modelos
-  ai.cjs         Gemini / Groq / OpenRouter / Ollama com streaming e fallback; prompts
-  exporter.cjs   Markdown, PDF (printToPDF) e cópia
+  main.cjs        janela, menu, IPC, gravação, captura de slides
+  preload.cjs     API segura exposta à interface
+  db.cjs          SQLite + pesquisa FTS5
+  whisper.cjs     whisper-server, deteção de idioma, download de modelos
+  diarize.cjs     distinção de vozes (sherpa-onnx)
+  ai.cjs          fornecedores de IA, streaming e fallback
+  exporter.cjs    exportação para Markdown e PDF
 src/renderer/
-  App.jsx, store.js (zustand), lib/audio.js (captura 16 kHz), lib/markdown.jsx
-  components/    TitleBar, Sidebar, TopBar, Home, NoteView, Transcript, ControlBar (gravador + leitor),
-                 RightPanel (AI Chat / Outline / Comments), ChatThread, GlobalChat, SearchPalette (⌘K),
-                 Settings, SourcePicker (desktopCapturer), CommentDialog
-build/entitlements.mac.plist, scripts/after-pack.cjs (assinatura ad-hoc), scripts/setup-mac.sh
+  components/     interface (React)
+  lib/            captura de áudio, formatação, markdown
+  store.js        estado global (Zustand)
+scripts/          setup, after-pack e atualização
 ```
+
+## Licença
+
+[MIT](LICENSE)
