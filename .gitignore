@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+vendor/
+.DS_Store
+.env
+.env.*
+*.log
+.claude/
+CLAUDE.md
+.taste-skill/

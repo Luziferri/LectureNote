@@ -1,0 +1,230 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* True-black flat: elevation by lightness only. The one data hue is a highlighter lime,
+   used on things a student marks (highlights, the live waveform, the current moment). */
+:root,
+[data-theme='dark'] {
+  --ground: #000000;
+  --surface: #111111;
+  --raised: #1c1c1c;
+  --raised-2: #2a2a2a;
+  --border: #1f1f1f;
+  --rule: #161616;
+  --control: #444444;
+  --text: #ffffff;
+  --muted: #b4b4b4;
+  --faint: #949494;
+  --accent: #c6f24e;
+  --accent-ink: #c6f24e;
+  --accent-on: #0d1200;
+  --mark: rgba(198, 242, 78, 0.22);
+  --negative: #e5484d;
+  --warning: #e5a93b;
+  --hover: #171717;
+  --active: #222222;
+  --scrim: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --ground: #f4f4f2;
+  --surface: #ffffff;
+  --raised: #ececea;
+  --raised-2: #e1e1de;
+  --border: #e3e3e0;
+  --rule: #ececea;
+  --control: #c4c4c0;
+  --text: #0b0b0b;
+  --muted: #484846;
+  --faint: #686865;
+  --accent: #b5e339;
+  --accent-ink: #4a6800;
+  --accent-on: #0d1200;
+  --mark: rgba(181, 227, 57, 0.45);
+  --negative: #cf2f35;
+  --warning: #9a6200;
+  --hover: #ececea;
+  --active: #e4e4e1;
+  --scrim: rgba(20, 20, 18, 0.35);
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  font-feature-settings: 'ss01', 'cv11';
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+.selectable,
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag,
+.drag button,
+.drag input,
+.drag a {
+  -webkit-app-region: no-drag;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--mark);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Thin, quiet scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--raised-2);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Highlighter mark on transcript text */
+.hl-mark {
+  background: var(--mark);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  border-radius: 3px;
+  padding: 1px 2px;
+  margin: 0 -2px;
+}
+
+@keyframes rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+.rec-dot {
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes flash-seg {
+  0% {
+    background: var(--active);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.flash {
+  animation: flash-seg 1.6s ease-out;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+.typing-caret::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: var(--muted);
+  animation: caret 1s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Markdown answers from the AI */
+.md p {
+  margin: 0 0 8px;
+}
+.md p:last-child {
+  margin-bottom: 0;
+}
+.md ul,
+.md ol {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+.md ul {
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li {
+  margin: 2px 0;
+}
+.md h3,
+.md h4 {
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+.md code {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12.5px;
+  background: var(--raised-2);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+.md strong {
+  font-weight: 600;
+}

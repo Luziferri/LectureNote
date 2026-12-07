@@ -1,0 +1,116 @@
+{
+  "name": "lecturenote",
+  "productName": "LectureNote",
+  "version": "1.0.0",
+  "description": "Gravador de aulas para macOS com transcrição local (whisper.cpp) e IA híbrida gratuita.",
+  "main": "electron/boot.cjs",
+  "type": "module",
+  "author": "LectureNote",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n vite,app \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build:renderer": "vite build",
+    "start": "vite build && electron .",
+    "build:mac": "vite build && electron-builder --mac --arm64",
+    "postinstall": "electron-builder install-app-deps",
+    "build:win": "vite build && electron-builder --win --x64",
+    "push-update": "bash scripts/push-update.sh"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "^2.0.1"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.0",
+    "cross-env": "^7.0.3",
+    "electron": "^45.3.4",
+    "electron-builder": "^26.18.0",
+    "lucide-react": "^1.74.0",
+    "postcss": "^8.4.49",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^3.4.17",
+    "vite": "^5.4.21",
+    "wait-on": "^8.0.1",
+    "zustand": "^5.0.2"
+  },
+  "build": {
+    "appId": "com.lecturenote.app",
+    "productName": "LectureNote",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "darkModeSupport": true,
+      "minimumSystemVersion": "12.0",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "O LectureNote usa o microfone para gravar e transcrever as tuas aulas localmente.",
+        "NSAudioCaptureUsageDescription": "O LectureNote grava o áudio da aula para a transcrever.",
+        "NSScreenCaptureUsageDescription": "O LectureNote captura o ecrã quando anexas um slide à transcrição."
+      }
+    },
+    "dmg": {
+      "title": "LectureNote",
+      "contents": [
+        {
+          "x": 140,
+          "y": 200
+        },
+        {
+          "x": 400,
+          "y": 200,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "vendor/win/bin",
+          "to": "bin"
+        }
+      ]
+    },
+    "asarUnpack": [
+      "**/node_modules/sherpa-onnx-*/**"
+    ]
+  }
+}
