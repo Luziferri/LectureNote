@@ -22,6 +22,13 @@ I built it because apps like Otter and Notta cap your monthly minutes or charge 
 - **Import** existing recordings and **export** to Markdown or PDF.
 - **Light and dark themes**, and keyboard shortcuts for the main actions.
 
+## What's new in 1.1.0
+
+- The whole app works in English and Portuguese.
+- Imported recordings use the most accurate model you have installed, and the voice detector.
+- The AI no longer replaces lecture titles you wrote yourself.
+- ffmpeg is found on Windows, and HEIC photos can be attached on the Mac.
+
 ## Language
 
 The app follows your computer: Portuguese when that is the system language, English otherwise. You can change it in **Settings › General › App language**. Menus, exports and AI answers follow the same choice.
@@ -38,6 +45,24 @@ chmod +x scripts/setup-mac.sh && ./scripts/setup-mac.sh
 
 The script installs `whisper-cpp` and `ffmpeg` with Homebrew, downloads the Whisper models and runs `npm install`. You can also download models inside the app, in **Settings › Transcription**.
 
+### Windows (x64)
+
+The repository does not include the whisper.cpp binaries. Before you run `npm install` and `npm run build:win`, put `whisper-cli.exe`, `whisper-server.exe` and their `.dll` files, from the [whisper.cpp releases](https://github.com/ggerganov/whisper.cpp/releases), in `vendor/win/bin`. The build creates a `.zip` in `release/`.
+
+Without ffmpeg you can import `.wav`, `.mp3`, `.flac` and `.ogg`. For other formats, run `winget install ffmpeg`.
+
+### Updating
+
+If the app is already installed on your Mac, run this in the project folder, then quit LectureNote (`⌘Q`) and open it again:
+
+```bash
+git pull
+npm install
+npm run push-update
+```
+
+Your lectures and settings are kept.
+
 ### Commands
 
 | Command | Description |
@@ -46,7 +71,7 @@ The script installs `whisper-cpp` and `ffmpeg` with Homebrew, downloads the Whis
 | `npm start` | Builds the interface and opens the app |
 | `npm test` | Runs the tests, including a check for missing translations |
 | `npm run build:mac` | Creates the `.dmg` and `.zip` for Apple Silicon |
-| `npm run build:win` | Creates the Windows version (x64); it needs the whisper.cpp binaries in `vendor/win/bin` |
+| `npm run build:win` | Creates the Windows version (x64) |
 | `npm run push-update` | Updates the installed app without reinstalling it |
 
 > The app is not signed with a Developer ID. The first time you open it on a Mac, right-click the app › **Open**, or run `xattr -cr /Applications/LectureNote.app`.

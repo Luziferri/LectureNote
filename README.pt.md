@@ -22,6 +22,13 @@ Criei-o porque as apps deste género (Otter, Notta, etc.) limitam os minutos por
 - **Importar áudio** já gravado e **exportar** para Markdown ou PDF.
 - **Tema claro e escuro**, atalhos de teclado para as ações principais.
 
+## Novidades da versão 1.1.0
+
+- A app inteira funciona em português e em inglês.
+- As gravações importadas usam o modelo mais preciso que tiveres instalado e o detetor de voz.
+- A IA já não substitui os títulos das aulas que escreveste.
+- O ffmpeg é encontrado no Windows, e no Mac podes anexar fotos HEIC.
+
 ## Idioma
 
 A app segue o computador: português quando é essa a língua do sistema, inglês nos outros casos. Podes mudar em **Definições › Geral › Idioma da app**. Os menus, as exportações e as respostas da IA seguem a mesma escolha.
@@ -49,6 +56,24 @@ chmod +x scripts/setup-mac.sh && ./scripts/setup-mac.sh
 
 O script instala o `whisper-cpp` e o `ffmpeg` via Homebrew, descarrega os modelos do Whisper e corre o `npm install`. Os modelos também podem ser descarregados dentro da app em **Definições › Transcrição de voz**.
 
+### Windows (x64)
+
+O repositório não inclui os binários do whisper.cpp. Antes de correres `npm install` e `npm run build:win`, põe o `whisper-cli.exe`, o `whisper-server.exe` e os respetivos ficheiros `.dll`, das [releases do whisper.cpp](https://github.com/ggerganov/whisper.cpp/releases), em `vendor/win/bin`. O resultado é um `.zip` em `release/`.
+
+Sem o ffmpeg podes importar `.wav`, `.mp3`, `.flac` e `.ogg`. Para outros formatos, corre `winget install ffmpeg`.
+
+### Atualizar
+
+Se já tens a app instalada no Mac, corre isto na pasta do projeto, fecha a LectureNote (`⌘Q`) e volta a abri-la:
+
+```bash
+git pull
+npm install
+npm run push-update
+```
+
+As tuas aulas e definições mantêm-se.
+
 ### Comandos
 
 | Comando | Descrição |
@@ -57,7 +82,7 @@ O script instala o `whisper-cpp` e o `ffmpeg` via Homebrew, descarrega os modelo
 | `npm start` | Compila a interface e abre a app |
 | `npm test` | Corre os testes, incluindo a verificação de traduções em falta |
 | `npm run build:mac` | Gera o `.dmg` e o `.zip` para Apple Silicon |
-| `npm run build:win` | Gera a versão para Windows (x64); precisa dos binários do whisper.cpp em `vendor/win/bin` |
+| `npm run build:win` | Gera a versão para Windows (x64) |
 | `npm run push-update` | Atualiza a app instalada sem a reinstalar |
 
 > A app não é assinada com um Developer ID. Na primeira abertura no Mac: botão direito na app › **Abrir**, ou `xattr -cr /Applications/LectureNote.app`.
@@ -116,6 +141,10 @@ src/renderer/
 test/             testes (node:test)
 scripts/          setup, after-pack e atualização
 ```
+
+### Traduções
+
+O texto em português no código é a chave da tradução: `t('Nova aula')`. As versões inglesas estão em `src/renderer/lib/en.js` (interface) e em `electron/i18n.cjs` (processo principal). O `npm test` falha quando uma frase não tem tradução.
 
 ## Licença
 
