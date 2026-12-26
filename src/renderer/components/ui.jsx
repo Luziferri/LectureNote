@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { speakerHue } from '../lib/format.js';
 import { useStore } from '../store.js';
+import { t } from '../lib/i18n.js';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -146,7 +147,7 @@ export function Kbd({ children }) {
   return <kbd className="rounded-md bg-raised2 px-1.5 py-0.5 font-sans text-small text-muted">{children}</kbd>;
 }
 
-export function CloseButton({ onClick, label = 'Fechar' }) {
+export function CloseButton({ onClick, label = t('Fechar') }) {
   return <IconButton label={label} onClick={onClick}><X size={16} /></IconButton>;
 }
 
@@ -167,7 +168,7 @@ export function InlineEdit({ value, onSave, className, inputClassName, placehold
   useEffect(() => setV(value), [value]);
   if (!editing) {
     return (
-      <button type="button" className={cx('max-w-full truncate text-left', className)} onClick={() => setEditing(true)} title="Clicar para editar">
+      <button type="button" className={cx('max-w-full truncate text-left', className)} onClick={() => setEditing(true)} title={t('Clicar para editar')}>
         {value || <span className="text-faint">{placeholder}</span>}
       </button>
     );

@@ -3,6 +3,7 @@ import { MoreHorizontal, FolderInput, Trash2, MessageSquareText, Highlighter, Lo
 import { useStore } from '../store.js';
 import { Button, EmptyState, IconButton, Menu, cx } from './ui.jsx';
 import { dayLabel, fmtClock, fmtDuration, sc } from '../lib/format.js';
+import { t } from '../lib/i18n.js';
 
 function SetupNotice() {
   const whisper = useStore((s) => s.whisper);
@@ -16,14 +17,14 @@ function SetupNotice() {
   return (
     <div className="mb-6 flex items-center gap-4 rounded-card bg-surface px-5 py-4">
       <div className="flex-1">
-        <div className="text-body font-semibold text-ink">{needsWhisper ? 'Falta preparar a transcrição local' : 'Liga uma IA gratuita para resumos e chat'}</div>
+        <div className="text-body font-semibold text-ink">{needsWhisper ? t('Falta preparar a transcrição local') : t('Liga uma IA gratuita para resumos e chat')}</div>
         <div className="mt-0.5 text-body text-muted">
           {needsWhisper
-            ? !whisper?.binary ? (/Mac/.test(navigator.platform) ? 'Instala o whisper.cpp com o Homebrew e descarrega um modelo. Demora 2 minutos.' : 'O Whisper não foi encontrado: volta a extrair o zip completo da LectureNote.') : `Descarrega o modelo «${whisper.model}» (${whisper.models.find((m) => m.id === whisper.model)?.size}).`
-            : 'A transcrição já funciona offline. Para resumos e chat rápidos, cola uma key grátis do Groq (1 minuto, recomendado) ou do Google AI Studio.'}
+            ? !whisper?.binary ? (/Mac/.test(navigator.platform) ? t('Instala o whisper.cpp com o Homebrew e descarrega um modelo. Demora 2 minutos.') : t('O Whisper não foi encontrado: volta a extrair o zip completo da LectureNote.')) : t('Descarrega o modelo «{model}» ({size}).', { model: whisper.model, size: whisper.models.find((m) => m.id === whisper.model)?.size })
+            : t('A transcrição já funciona offline. Para resumos e chat rápidos, cola uma key grátis do Groq (1 minuto, recomendado) ou do Google AI Studio.')}
         </div>
       </div>
-      <Button variant="primary" onClick={() => open(needsWhisper ? 'transcription' : 'ai')}>{needsWhisper ? 'Preparar Whisper' : 'Configurar IA'}</Button>
+      <Button variant="primary" onClick={() => open(needsWhisper ? 'transcription' : 'ai')}>{needsWhisper ? t('Preparar Whisper') : t('Configurar IA')}</Button>
     </div>
   );
 }
@@ -47,14 +48,14 @@ function NoteRow({ n, folders }) {
             <span className="truncate text-body font-semibold text-ink">{n.title}</span>
           </div>
           <div className="mt-1 truncate text-body text-muted">
-            {importing ? 'A transcrever o ficheiro importado…' : line2 || (isRec ? 'A ouvir…' : 'Sem transcrição')}
+            {importing ? t('A transcrever o ficheiro importado…') : line2 || (isRec ? t('A ouvir…') : t('Sem transcrição'))}
           </div>
           <div className="mt-2 flex items-center gap-3 text-small text-faint">
             <span>{n.folder_name}</span>
             {n.annotation_count > 0 && (
-              <span className="inline-flex items-center gap-1"><Highlighter size={12} />{n.annotation_count} {n.annotation_count === 1 ? 'nota' : 'notas'}</span>
+              <span className="inline-flex items-center gap-1"><Highlighter size={12} />{n.annotation_count} {n.annotation_count === 1 ? t('nota') : t('notas')}</span>
             )}
-            {n.source === 'import' && <span className="inline-flex items-center gap-1"><AudioLines size={12} />Importada</span>}
+            {n.source === 'import' && <span className="inline-flex items-center gap-1"><AudioLines size={12} />{t('Importada')}</span>}
           </div>
         </div>
         <div className="flex w-[110px] shrink-0 flex-col items-end gap-1 pt-0.5 text-small">
@@ -66,12 +67,12 @@ function NoteRow({ n, folders }) {
         <Menu
           align="right"
           width={230}
-          trigger={() => <IconButton label="Ações da aula"><MoreHorizontal size={16} /></IconButton>}
+          trigger={() => <IconButton label={t('Ações da aula')}><MoreHorizontal size={16} /></IconButton>}
           items={[
-            { header: 'Mover para' },
+            { header: t('Mover para') },
             ...folders.map((f) => ({ label: f.kind === 'channel' ? `# ${f.name}` : f.name, icon: FolderInput, checked: f.id === n.folder_id, onClick: () => updateNote(n.id, { folder_id: f.id }) })),
             'sep',
-            { label: 'Apagar aula', icon: Trash2, danger: true, disabled: isRec, onClick: () => { if (confirm(`Apagar «${n.title}»? O áudio e as notas também são apagados.`)) deleteNote(n.id); } },
+            { label: t('Apagar aula'), icon: Trash2, danger: true, disabled: isRec, onClick: () => { if (confirm(t('Apagar «{title}»? O áudio e as notas também são apagados.', { title: n.title }))) deleteNote(n.id); } },
           ]}
         />
       </div>
@@ -83,6 +84,7 @@ export default function Home({ folderId }) {
   const notes = useStore((s) => s.notes);
   const folders = useStore((s) => s.folders);
   const recording = useStore((s) => s.recording);
+  const lang = useStore((s) => s.lang);
   const { newLecture, importAudio } = useStore.getState();
   const folder = folders.find((f) => f.id === folderId);
   const list = useMemo(() => (folderId ? notes.filter((n) => n.folder_id === folderId) : notes), [notes, folderId]);
@@ -95,7 +97,7 @@ export default function Home({ folderId }) {
       m.get(k).push(n);
     }
     return [...m.entries()];
-  }, [list]);
+  }, [list, lang]);
 
   const weekMs = Date.now() - 7 * 86400000;
   const thisWeek = list.filter((n) => n.created_at >= weekMs);
@@ -106,11 +108,11 @@ export default function Home({ folderId }) {
       <div className="mx-auto max-w-[920px] px-7 pb-16 pt-4">
         <div className="mb-6 flex items-end justify-between gap-6">
           <div>
-            <h1 className="text-title font-semibold tracking-[-0.01em]">{folder ? (folder.kind === 'channel' ? `# ${folder.name}` : folder.name) : 'Todas as aulas'}</h1>
+            <h1 className="text-title font-semibold tracking-[-0.01em]">{folder ? (folder.kind === 'channel' ? `# ${folder.name}` : folder.name) : t('Todas as aulas')}</h1>
             <p className="mt-1 text-body text-muted">
               {list.length
-                ? <>{list.length} {list.length === 1 ? 'aula' : 'aulas'} · <span className="tnum">{thisWeek.length}</span> esta semana, <span className="tnum">{fmtDuration(weekDur)}</span> gravados</>
-                : 'Ainda não há aulas aqui.'}
+                ? <>{list.length} {list.length === 1 ? t('aula') : t('aulas')} · <span className="tnum">{thisWeek.length}</span> {t('esta semana,')} <span className="tnum">{fmtDuration(weekDur)}</span> {t('gravados')}</>
+                : t('Ainda não há aulas aqui.')}
             </p>
           </div>
         </div>
@@ -119,15 +121,15 @@ export default function Home({ folderId }) {
 
         {!list.length && (
           <EmptyState
-            title={folder ? `Nenhuma aula em ${folder.name}` : 'Grava a tua primeira aula'}
+            title={folder ? t('Nenhuma aula em {name}', { name: folder.name }) : t('Grava a tua primeira aula')}
             action={(
               <div className="flex gap-2">
-                <Button variant="primary" onClick={() => newLecture({ folderId })} disabled={!!recording}>Gravar aula · {sc('⌘N')}</Button>
-                <Button onClick={() => importAudio(folderId)}>Importar áudio</Button>
+                <Button variant="primary" onClick={() => newLecture({ folderId })} disabled={!!recording}>{t('Gravar aula')} · {sc('⌘N')}</Button>
+                <Button onClick={() => importAudio(folderId)}>{t('Importar áudio')}</Button>
               </div>
             )}
           >
-            O LectureNote transcreve no teu Mac, sem internet e sem limite de minutos. Durante a aula podes destacar momentos, escrever notas e anexar o slide que está no ecrã.
+            {t('O LectureNote transcreve no teu computador, sem internet e sem limite de minutos. Durante a aula podes destacar momentos, escrever notas e anexar o slide que está no ecrã.')}
           </EmptyState>
         )}
 

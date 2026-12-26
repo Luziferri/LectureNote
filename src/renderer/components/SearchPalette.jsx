@@ -3,6 +3,7 @@ import { Search, FileText, Sparkles, CornerDownLeft, Mic } from 'lucide-react';
 import { useStore } from '../store.js';
 import { Kbd, Modal, cx } from './ui.jsx';
 import { fmtTime, fmtShortDate, fmtDuration, sc } from '../lib/format.js';
+import { t } from '../lib/i18n.js';
 
 function Snip({ text }) {
   const parts = text.split(/(\[\[.*?\]\])/g);
@@ -17,6 +18,7 @@ function Snip({ text }) {
 export default function SearchPalette() {
   const open = useStore((s) => s.searchOpen);
   const notes = useStore((s) => s.notes);
+  const lang = useStore((s) => s.lang);
   const [q, setQ] = useState('');
   const [res, setRes] = useState({ notes: [], segments: [] });
   const [sel, setSel] = useState(0);
@@ -35,12 +37,12 @@ export default function SearchPalette() {
     const s = useStore.getState();
     const out = [];
     if (!q.trim()) {
-      out.push({ key: 'new', icon: Mic, title: 'Gravar nova aula', meta: sc('⌘N'), run: () => s.newLecture({}) });
+      out.push({ key: 'new', icon: Mic, title: t('Gravar nova aula'), meta: sc('⌘N'), run: () => s.newLecture({}) });
       for (const n of notes.slice(0, 6)) out.push({ key: `r${n.id}`, icon: FileText, title: n.title, meta: `${fmtShortDate(n.created_at)} · ${fmtDuration(n.duration_ms)}`, run: () => s.openTab('note', n.id) });
       return out;
     }
     out.push({
-      key: 'ask', icon: Sparkles, title: <>Perguntar à IA: <span className="text-ink">«{q}»</span></>, meta: 'Todas as aulas',
+      key: 'ask', icon: Sparkles, title: <>{t('Perguntar à IA:')} <span className="text-ink">«{q}»</span></>, meta: t('Todas as aulas'),
       run: () => { s.navigate('chat'); setTimeout(() => window.dispatchEvent(new CustomEvent('ln:ask', { detail: q })), 50); },
     });
     for (const n of res.notes) out.push({ key: `n${n.id}`, icon: FileText, title: n.title, sub: n.overview, meta: fmtShortDate(n.created_at), run: () => s.openTab('note', n.id) });
@@ -51,7 +53,7 @@ export default function SearchPalette() {
       });
     }
     return out;
-  }, [q, res, notes]);
+  }, [q, res, notes, lang]);
 
   const onKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setSel((x) => Math.min(items.length - 1, x + 1)); }
@@ -60,7 +62,7 @@ export default function SearchPalette() {
   };
 
   return (
-    <Modal open={open} onClose={close} width={680} label="Pesquisar">
+    <Modal open={open} onClose={close} width={680} label={t('Pesquisar')}>
       <div className="flex h-14 items-center gap-3 px-5">
         <Search size={18} className="text-faint" />
         <input
@@ -68,16 +70,16 @@ export default function SearchPalette() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Pesquisar em todas as transcrições e resumos…"
+          placeholder={t('Pesquisar em todas as transcrições e resumos…')}
           className="flex-1 bg-transparent text-section text-ink outline-none placeholder:text-faint"
-          aria-label="Pesquisar"
+          aria-label={t('Pesquisar')}
         />
         <Kbd>esc</Kbd>
       </div>
       <div className="max-h-[52vh] overflow-y-auto border-t border-rule p-2">
-        {!q.trim() && <div className="px-3 pb-1 pt-2 text-small text-faint">Recentes</div>}
+        {!q.trim() && <div className="px-3 pb-1 pt-2 text-small text-faint">{t('Recentes')}</div>}
         {q.trim() && !res.notes.length && !res.segments.length && (
-          <div className="px-3 pb-1 pt-2 text-small text-faint">Nada encontrado nas transcrições. Podes perguntar à IA.</div>
+          <div className="px-3 pb-1 pt-2 text-small text-faint">{t('Nada encontrado nas transcrições. Podes perguntar à IA.')}</div>
         )}
         {items.map((it, i) => (
           <button

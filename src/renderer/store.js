@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { MicRecorder } from './lib/audio.js';
-import { defaultNoteTitle } from './lib/format.js';
+import { cleanErr, defaultNoteTitle } from './lib/format.js';
+import { setLang, t } from './lib/i18n.js';
 
 const api = window.ln;
 let tabSeq = 1;
@@ -15,6 +16,11 @@ const upsert = (list, item) => {
   return next;
 };
 
+function applyLang(lang) {
+  setLang(lang);
+  document.documentElement.lang = lang === 'en' ? 'en' : 'pt-PT';
+}
+
 export const useStore = create((set, get) => ({
   ready: false,
   tabs: [{ key: 't1', kind: 'home' }],
@@ -26,6 +32,7 @@ export const useStore = create((set, get) => ({
   folders: [],
   stats: { notes: 0, total_ms: 0 },
   settings: null,
+  lang: 'pt', // resolved interface language ('auto' follows the system)
   providersMeta: {},
   whisper: null,
   notesData: {},
@@ -46,8 +53,9 @@ export const useStore = create((set, get) => ({
   async boot() {
     const b = await api.bootstrap();
     document.documentElement.dataset.theme = b.settings.theme;
+    applyLang(b.lang);
     set({
-      ready: true, settings: b.settings, folders: b.folders, notes: b.notes, stats: b.stats,
+      ready: true, lang: b.lang, settings: b.settings, folders: b.folders, notes: b.notes, stats: b.stats,
       whisper: b.whisper, providersMeta: b.providers, quota: b.quota,
     });
   },
@@ -58,8 +66,9 @@ export const useStore = create((set, get) => ({
   async refreshWhisper() { set({ whisper: await api.whisper.status() }); },
 
   // ------------------------------------------------ toasts
-  toast(message, kind = 'info') {
+  toast(raw, kind = 'info') {
     const id = toastSeq++;
+    const message = kind === 'error' ? cleanErr(raw) : raw;
     set((s) => ({ toasts: [...s.toasts, { id, message, kind }] }));
     setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' ? 7000 : 3500);
   },
@@ -155,8 +164,8 @@ export const useStore = create((set, get) => ({
     return d ? d.segments.reduce((m, x) => Math.max(m, x.end_ms), 0) : 0;
   },
   async addAnnotation(noteId, kind, { tMs, segmentId, text } = {}) {
-    const t = tMs ?? get().currentMoment(noteId);
-    const res = await api.annotations.add({ note_id: noteId, kind, t_ms: t, segment_id: segmentId ?? null, text: text ?? null });
+    const at = tMs ?? get().currentMoment(noteId);
+    const res = await api.annotations.add({ note_id: noteId, kind, t_ms: at, segment_id: segmentId ?? null, text: text ?? null });
     set((s) => {
       const d = s.notesData[noteId];
       if (!d) return {};
@@ -171,7 +180,7 @@ export const useStore = create((set, get) => ({
         },
       };
     });
-    if (kind === 'highlight') get().toast(res.segment ? 'Momento destacado' : 'Destaque guardado — o texto aparece em segundos');
+    if (kind === 'highlight') get().toast(res.segment ? t('Momento destacado') : t('Destaque guardado — o texto aparece em segundos'));
     return res;
   },
   async removeAnnotation(noteId, id) {
@@ -200,7 +209,7 @@ export const useStore = create((set, get) => ({
         },
       };
     });
-    get().toast('Slide anexado à transcrição');
+    get().toast(t('Slide anexado à transcrição'));
   },
   async pickImage(noteId) {
     const res = await api.images.pick(noteId, get().currentMoment(noteId));
@@ -216,7 +225,7 @@ export const useStore = create((set, get) => ({
   async newLecture({ folderId, record = true } = {}) {
     const s = get();
     if (s.recording) {
-      s.toast('Já há uma gravação em curso. Pára-a antes de começar outra.', 'error');
+      s.toast(t('Já há uma gravação em curso. Pára-a antes de começar outra.'), 'error');
       get().openTab('note', s.recording.noteId);
       return;
     }
@@ -229,7 +238,7 @@ export const useStore = create((set, get) => ({
     const s = get();
     if (s.recording) return;
     if (!s.whisper?.binary || !s.whisper?.modelReady) {
-      s.toast(!s.whisper?.binary ? 'whisper-cli não encontrado. Vê as instruções nas Definições.' : 'Descarrega um modelo Whisper nas Definições.', 'error');
+      s.toast(!s.whisper?.binary ? t('whisper-cli não encontrado. Vê as instruções nas Definições.') : t('Descarrega um modelo Whisper nas Definições.'), 'error');
       set({ settingsOpen: true, settingsSection: 'transcription' });
       return;
     }
@@ -237,14 +246,14 @@ export const useStore = create((set, get) => ({
     if (source !== 'mic') {
       const scr = await api.perm.screen();
       if (scr !== 'granted') {
-        s.toast('Para gravar o som de reuniões, ativa a LectureNote em Definições do Sistema › Privacidade e segurança › Gravação de ecrã e de áudio do sistema. Depois fecha e volta a abrir a app.', 'error');
+        s.toast(t('Para gravar o som de reuniões, ativa a LectureNote em Definições do Sistema › Privacidade e segurança › Gravação de ecrã e de áudio do sistema. Depois fecha e volta a abrir a app.'), 'error');
         api.images.openScreenSettings();
         return;
       }
     }
     const perm = source === 'system' ? 'granted' : await api.perm.mic();
     if (perm !== 'granted') {
-      s.toast('O LectureNote não tem acesso ao microfone. Ativa-o em Definições do Sistema › Privacidade.', 'error');
+      s.toast(t('O LectureNote não tem acesso ao microfone. Ativa-o em Definições do Sistema › Privacidade.'), 'error');
       api.perm.openMicSettings();
       return;
     }
@@ -275,7 +284,7 @@ export const useStore = create((set, get) => ({
     } catch (err) {
       await api.rec.stop(noteId).catch(() => {});
       set({ recording: null });
-      get().toast(`Não foi possível iniciar a gravação: ${err.message}`, 'error');
+      get().toast(t('Não foi possível iniciar a gravação: {err}', { err: cleanErr(err) }), 'error');
     }
   },
   pauseRecording() {
@@ -292,7 +301,7 @@ export const useStore = create((set, get) => ({
   },
   async switchSource(source) {
     if (source !== 'mic' && (await api.perm.screen()) !== 'granted') {
-      get().toast('Falta a permissão de Gravação de ecrã e de áudio do sistema. Ativa-a e reabre a app.', 'error');
+      get().toast(t('Falta a permissão de Gravação de ecrã e de áudio do sistema. Ativa-a e reabre a app.'), 'error');
       api.images.openScreenSettings();
       return;
     }
@@ -336,7 +345,7 @@ export const useStore = create((set, get) => ({
       const data = await api.rec.stop(r.noteId);
       if (data) set((s) => ({ notesData: { ...s.notesData, [r.noteId]: data } }));
     } catch (err) {
-      get().toast(`Erro ao terminar: ${err.message}`, 'error');
+      get().toast(t('Erro ao terminar: {err}', { err: cleanErr(err) }), 'error');
     } finally {
       set({ recording: null });
       get().refreshLists();
@@ -347,6 +356,13 @@ export const useStore = create((set, get) => ({
   async saveSettings(patch) {
     const settings = await api.settings.set(patch);
     if (patch.theme) document.documentElement.dataset.theme = patch.theme;
+    if (patch.uiLanguage) {
+      // provider notes and model hints come translated from the main process
+      const b = await api.bootstrap();
+      applyLang(b.lang);
+      set({ settings, lang: b.lang, providersMeta: b.providers, whisper: b.whisper });
+      return settings;
+    }
     set({ settings });
     if (patch.whisperModel || patch.whisperBinary !== undefined) get().refreshWhisper();
     return settings;
@@ -359,8 +375,8 @@ export const useStore = create((set, get) => ({
   async exportNote(noteId, format, what = 'all') {
     try {
       const res = await api.exportNote(noteId, format, what);
-      if (res?.copied) get().toast('Copiado para a área de transferência');
-      else if (res?.ok) get().toast(`Exportado para ${res.filePath.split('/').pop()}`);
+      if (res?.copied) get().toast(t('Copiado para a área de transferência'));
+      else if (res?.ok) get().toast(t('Exportado para {file}', { file: res.filePath.split(/[\\/]/).pop() }));
     } catch (err) {
       get().toast(err.message, 'error');
     }
@@ -382,16 +398,16 @@ export const useStore = create((set, get) => ({
     useStore.setState((st) => ({ diarize: { ...st.diarize, [noteId]: { phase: 'models', pct: 0 } } }));
     try {
       const r = await api.notes.diarize(noteId, {});
-      get().toast(`${r.speakers} ${r.speakers === 1 ? 'voz encontrada' : 'vozes encontradas'}. Clica no nome de um orador para lhe dar nome.`);
+      get().toast(t(r.speakers === 1 ? '{n} voz encontrada. Clica no nome de um orador para lhe dar nome.' : '{n} vozes encontradas. Clica no nome de um orador para lhe dar nome.', { n: r.speakers }));
       await get().loadNote(noteId);
     } catch (err) {
-      get().toast(String(err.message).replace(/^Error invoking remote method '[^']+': Error: /, ''), 'error');
+      get().toast(err.message, 'error');
     } finally {
       useStore.setState((st) => { const d = { ...st.diarize }; delete d[noteId]; return { diarize: d }; });
     }
   },
   async undoVoices(noteId) {
-    try { await api.notes.undoDiarize(noteId); await get().loadNote(noteId); get().toast('Transcrição reposta como estava'); } catch (err) { get().toast(err.message, 'error'); }
+    try { await api.notes.undoDiarize(noteId); await get().loadNote(noteId); get().toast(t('Transcrição reposta como estava')); } catch (err) { get().toast(err.message, 'error'); }
   },
 
   async generateOutline(noteId) {
@@ -419,10 +435,11 @@ export function wireEvents() {
     }),
     api.on.recError(({ message }) => s().toast(message, 'error')),
     api.on.recFinished(({ noteId }) => { s().loadNote(noteId); s().refreshLists(); }),
+    api.on.noteLanguage(({ noteId, language }) => s().patchNoteLocal(noteId, { language })),
     api.on.noteUpdated(({ noteId }) => { s().loadNote(noteId); s().refreshLists(); }),
     api.on.outlineStatus(({ noteId, busy, error }) => {
       useStore.setState((st) => ({ outlineBusy: { ...st.outlineBusy, [noteId]: busy } }));
-      if (error) console.warn('Outline automático falhou:', error);
+      if (error) console.warn('Automatic outline failed:', error);
     }),
     api.on.importProgress((p) => {
       useStore.setState((st) => {

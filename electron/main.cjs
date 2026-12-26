@@ -9,12 +9,16 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { Readable } = require('node:stream');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 
 const db = require('./db.cjs');
 const whisper = require('./whisper.cjs');
 const ai = require('./ai.cjs');
 const exporter = require('./exporter.cjs');
 const diarize = require('./diarize.cjs');
+const { t, lang: uiLang, locale, setLang, isDefaultTitle } = require('./i18n.cjs');
+const { prompt } = require('./prompts.cjs');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'lnmedia', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -37,6 +41,7 @@ const DEFAULT_SETTINGS = {
   language: 'pt',
   whisperModel: 'auto',      // live pass: 'auto' = small for Portuguese, base otherwise (fast)
   refineModel: 'auto',       // second pass per paragraph: 'auto' = best installed (large-v3-turbo > small); 'off' to disable
+  uiLanguage: 'auto',        // language of the app itself: 'auto' (follows the computer) | 'pt' | 'en'
   whisperBinary: '',
   threads: Math.max(2, Math.min(8, os.cpus().length - 2)),
   autoOutline: true,
@@ -93,7 +98,7 @@ function getSettings() {
   return s;
 }
 // ---------- AI quota: what the provider says is left + what we used today ----------
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString('sv-SE'); // local YYYY-MM-DD, so the count restarts at the student's midnight
 function quotaState() {
   const quota = db.getSetting('aiQuota', {});
   let usage = db.getSetting('aiUsage', { date: today() });
@@ -119,7 +124,7 @@ function disablePaidProvider(id, label) {
   if (!s.providers.find((p) => p.id === id && p.enabled)) return;
   saveSettings({ providers: s.providers.map((p) => (p.id === id ? { ...p, enabled: false } : p)), ...(s.aiProvider === id ? { aiProvider: 'auto' } : {}) });
   send('settings:changed', getSettings());
-  toast(`${label} foi desligado: passou a exigir um método de pagamento.`, 'error');
+  toast(t('{name} foi desligado: passou a exigir um método de pagamento.', { name: label }), 'error');
 }
 const quotaHooks = { onQuota: recordQuota, onUsage: recordUsage, onNeedsPayment: disablePaidProvider };
 
@@ -143,6 +148,25 @@ function warmLocalAi() {
   const ollama = activeProviders(settings).find((p) => p.id === 'ollama' && p.enabled);
   if (ollama) ai.warmOllama(ollama).catch(() => {});
   else ai.unloadOllama().catch(() => {});
+}
+
+const systemLanguages = () => app.getPreferredSystemLanguages();
+const applyLanguage = () => setLang(getSettings().uiLanguage, systemLanguages());
+
+/**
+ * First start of a version with more than one language. People who already use the app keep it in Portuguese;
+ * a new install follows the computer, and its lectures start in that language too.
+ */
+function initLanguage() {
+  const stored = db.getSetting('app', null);
+  if (!stored?.uiLanguage) {
+    const existing = stored || db.listNotes().length > 0;
+    const patch = { uiLanguage: existing ? 'pt' : 'auto' };
+    const first = systemLanguages()[0] || '';
+    if (!existing && !/^pt\b/i.test(first)) patch.language = /^en\b/i.test(first) ? 'en' : 'auto';
+    saveSettings(patch);
+  }
+  applyLanguage();
 }
 
 function saveSettings(patch) {
@@ -336,7 +360,6 @@ async function withWav(s, pcm, fn) {
   try { return await fn(file); } finally { fs.rmSync(file, { force: true }); }
 }
 
-/** Paragraph correction model. 'auto' = the most accurate one installed (large-v3-turbo > small > live model). */
 /**
  * Live model. 'auto' = always a fast one (text is provisional, speed matters):
  * Portuguese → small (better Portuguese spelling, still fast), other languages → base.
@@ -347,7 +370,8 @@ function liveModelFor(settings, language) {
   const installed = (id) => st.models.find((m) => m.id === id)?.installed;
   if (want !== 'auto') return want;
   const isPt = String(language || settings.language || '').startsWith('pt');
-  for (const id of isPt ? ['small', 'base', 'tiny'] : ['base', 'small', 'tiny']) if (installed(id)) return id;
+  const fast = isPt ? ['small', 'base', 'tiny'] : ['base', 'small', 'tiny'];
+  for (const id of [...fast, 'medium', 'large-v3-turbo', 'large-v2', 'large-v3']) if (installed(id)) return id;
   return 'base';
 }
 
@@ -448,7 +472,7 @@ async function maybeLanguageHint(s, pcm, settings) {
     const set = String(s.language).split('-')[0];
     if (r && r.lang !== set && LANG_NAMES[r.lang]) {
       s.otherLang = s.otherLang?.lang === r.lang ? { lang: r.lang, n: s.otherLang.n + 1 } : { lang: r.lang, n: 1 };
-      if (s.otherLang.n >= 2) send('rec:language-hint', { noteId: s.noteId, lang: r.lang, name: LANG_NAMES[r.lang] });
+      if (s.otherLang.n >= 2) send('rec:language-hint', { noteId: s.noteId, lang: r.lang, name: t(LANG_NAMES[r.lang]) });
     } else s.otherLang = null;
   } finally { s.hinting = false; }
 }
@@ -535,24 +559,26 @@ async function recoverInterrupted() {
 
 // ---------------------------------------------------------------- import an audio file
 async function importAudio({ folderId, language }) {
+  whisper.assertReady(getSettings()); // before asking for a file that could not be transcribed
   const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-    title: 'Importar gravação de aula',
+    title: t('Importar gravação de aula'),
     properties: ['openFile'],
-    filters: [{ name: 'Áudio', extensions: ['wav', 'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'webm', 'mp4', 'mov'] }],
+    filters: [{ name: t('Áudio'), extensions: ['wav', 'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'webm', 'mp4', 'mov'] }],
   });
   if (canceled || !filePaths[0]) return null;
   const src = filePaths[0];
   const ext = path.extname(src).slice(1).toLowerCase();
   const settings = getSettings();
-  const lang = language || settings.language;
-  const note = db.createNote({ title: path.basename(src, path.extname(src)), folderId, source: 'import', language: lang });
-  db.updateNote(note.id, { status: 'importing' });
+  let lang = language || settings.language;
   const ffmpeg = whisper.findFfmpeg();
   const native = ['wav', 'mp3', 'flac', 'ogg'].includes(ext);
   if (!native && !ffmpeg) {
-    db.deleteNote(note.id);
-    throw new Error(`Para importar .${ext} instala o ffmpeg: brew install ffmpeg (ou converte para .mp3/.wav).`);
+    throw new Error(t(process.platform === 'win32'
+      ? 'Para importar .{ext} instala o ffmpeg: winget install ffmpeg (ou converte para .mp3/.wav).'
+      : 'Para importar .{ext} instala o ffmpeg: brew install ffmpeg (ou converte para .mp3/.wav).', { ext }));
   }
+  const note = db.createNote({ title: path.basename(src, path.extname(src)), folderId, source: 'import', language: lang });
+  db.updateNote(note.id, { status: 'importing' });
   // Keep a playable copy: 16 kHz WAV when ffmpeg exists (seekable, small), else the original.
   let playable;
   let whisperInput;
@@ -574,8 +600,14 @@ async function importAudio({ folderId, language }) {
       if (whisperInput.endsWith('.wav')) durationMs = Math.round((fs.statSync(whisperInput).size - 44) / 2 / 16);
       db.updateNote(note.id, { duration_ms: durationMs });
       const s = { noteId: note.id, seg: null, breakNext: true, prompt: '', charsSinceOutline: 0, lastOutlineAt: Date.now(), outlining: true };
+      if (lang === 'auto') {
+        lang = await whisper.detectLanguage(whisperInput, { settings }) || 'auto';
+        if (lang !== 'auto') db.updateNote(note.id, { language: lang });
+      }
+      // Nobody is waiting for live text here: use the accurate model.
+      const model = refineModelFor(settings, lang) || liveModelFor(settings, lang);
       await whisper.transcribeLong(whisperInput, {
-        settings, language: lang,
+        settings: { ...settings, whisperModel: model }, language: lang,
         onSegment: (seg) => {
           addText(s, seg);
           send('import:progress', { noteId: note.id, phase: 'transcribe', atMs: seg.end_ms, totalMs: durationMs });
@@ -600,11 +632,12 @@ async function importAudio({ folderId, language }) {
 const diarizing = new Set();
 
 async function diarizeNote(noteId, { numSpeakers } = {}) {
-  if (sessions.has(noteId)) throw new Error('Pára a gravação antes de distinguir as vozes.');
-  if (diarizing.has(noteId)) throw new Error('Já está a distinguir as vozes desta aula.');
+  if (sessions.has(noteId)) throw new Error(t('Pára a gravação antes de distinguir as vozes.'));
+  if (diarizing.has(noteId)) throw new Error(t('Já está a distinguir as vozes desta aula.'));
   const data = db.getNote(noteId);
+  if (!data) throw new Error(t('Aula não encontrada'));
   const note = data.note;
-  if (!note.audio_path || !/\.wav$/i.test(note.audio_path)) throw new Error('Esta aula não tem áudio WAV para analisar.');
+  if (!note.audio_path || !/\.wav$/i.test(note.audio_path)) throw new Error(t('Esta aula não tem áudio WAV para analisar.'));
   const wavPath = mediaPath(note.audio_path);
   diarizing.add(noteId);
   const prog = (phase, pct) => send('diarize:progress', { noteId, phase, pct });
@@ -617,9 +650,9 @@ async function diarizeNote(noteId, { numSpeakers } = {}) {
       wavPath, ...models, threshold: settings.diarizeThreshold ?? 0.5, numSpeakers, threads: Math.max(2, os.cpus().length - 2),
     });
     const turns = diarize.tidyTurns(raw);
-    if (!turns.length) throw new Error('Não foi encontrada fala nesta gravação.');
+    if (!turns.length) throw new Error(t('Não foi encontrada fala nesta gravação.'));
     const order = [];
-    for (const t of turns) if (!order.includes(t.speaker)) order.push(t.speaker);
+    for (const turn of turns) if (!order.includes(turn.speaker)) order.push(turn.speaker);
     // re-transcribe every turn with the correction model, so each paragraph has one speaker
     const fd = fs.openSync(wavPath, 'r');
     const size = fs.statSync(wavPath).size;
@@ -628,9 +661,9 @@ async function diarizeNote(noteId, { numSpeakers } = {}) {
     const out = [];
     try {
       for (let i = 0; i < turns.length; i++) {
-        const t = turns[i];
-        const a = 44 + Math.floor(t.start * 16000) * 2;
-        const b = Math.min(size, 44 + Math.floor(t.end * 16000) * 2);
+        const turn = turns[i];
+        const a = 44 + Math.floor(turn.start * 16000) * 2;
+        const b = Math.min(size, 44 + Math.floor(turn.end * 16000) * 2);
         const buf = Buffer.alloc(Math.max(0, b - a));
         if (buf.length) fs.readSync(fd, buf, 0, buf.length, a);
         const file = path.join(tmpDir, `diar-${noteId}-${i}.wav`);
@@ -638,17 +671,17 @@ async function diarizeNote(noteId, { numSpeakers } = {}) {
         let text = '';
         try { text = await whisper.transcribe(file, { settings, language, model, usePrompt: true }); } finally { fs.rmSync(file, { force: true }); }
         if (text) {
-          const speaker = `Orador ${order.indexOf(t.speaker) + 1}`;
+          const speaker = t('Orador {n}', { n: order.indexOf(turn.speaker) + 1 });
           const last = out[out.length - 1];
-          if (last && last.speaker === speaker && t.start * 1000 - last.end_ms < 1500 && last.end_ms - last.start_ms < 45_000) {
+          if (last && last.speaker === speaker && turn.start * 1000 - last.end_ms < 1500 && last.end_ms - last.start_ms < 45_000) {
             last.text = `${last.text} ${text}`;
-            last.end_ms = Math.round(t.end * 1000);
-          } else out.push({ start_ms: Math.round(t.start * 1000), end_ms: Math.round(t.end * 1000), speaker, text });
+            last.end_ms = Math.round(turn.end * 1000);
+          } else out.push({ start_ms: Math.round(turn.start * 1000), end_ms: Math.round(turn.end * 1000), speaker, text });
         }
         prog('text', 8 + Math.round((92 * (i + 1)) / turns.length));
       }
     } finally { fs.closeSync(fd); }
-    if (!out.length) throw new Error('Não foi possível transcrever a fala encontrada.');
+    if (!out.length) throw new Error(t('Não foi possível transcrever a fala encontrada.'));
     // keep the previous version for "Desfazer"
     db.setSetting(`diarizeBackup:${noteId}`, {
       segments: data.segments.filter((s) => s.kind === 'text'),
@@ -675,7 +708,7 @@ async function diarizeNote(noteId, { numSpeakers } = {}) {
 
 function undoDiarize(noteId) {
   const backup = db.getSetting(`diarizeBackup:${noteId}`, null);
-  if (!backup) throw new Error('Não há nada para desfazer.');
+  if (!backup) throw new Error(t('Não há nada para desfazer.'));
   db.restoreTextSegments(noteId, backup.segments);
   for (const a of backup.annotations) db.setAnnotationSegment(a.id, a.segment_id);
   db.setSetting(`diarizeBackup:${noteId}`, null);
@@ -686,19 +719,19 @@ function undoDiarize(noteId) {
 // ---------------------------------------------------------------- AI
 async function generateOutline(noteId, { silent } = {}) {
   const data = db.getNote(noteId);
-  if (!data) throw new Error('Aula não encontrada');
+  if (!data) throw new Error(t('Aula não encontrada'));
   const transcript = ai.transcriptText(data.segments, data.annotations);
-  if (transcript.length < 200) throw new Error('Ainda há pouca transcrição para resumir.');
+  if (transcript.length < 200) throw new Error(t('Ainda há pouca transcrição para resumir.'));
   send('note:outline-status', { noteId, busy: true });
   try {
     const out = await ai.run(activeProviders(), (max) => [
-      { role: 'system', content: ai.OUTLINE_PROMPT },
+      { role: 'system', content: prompt('outline') },
       { role: 'user', content: ai.fit(transcript, max - 3000) },
     ], { json: true, onModelFix: rememberModel, ...quotaHooks });
     const summary = { ...ai.parseJson(out.text), provider: out.provider };
     db.updateNote(noteId, { summary, summary_at: Date.now() });
     const note = db.getNoteRow(noteId);
-    if (summary.title && /^(Aula de |Nova aula|Aula sem título)/.test(note.title)) db.updateNote(noteId, { title: summary.title });
+    if (summary.title && isDefaultTitle(note.title)) db.updateNote(noteId, { title: summary.title });
     send('note:updated', { noteId });
     return summary;
   } catch (err) {
@@ -719,12 +752,12 @@ function noteMessages(noteId, history, question, mode, max, providerId) {
   const data = db.getNote(noteId);
   const fromMs = mode === 'catchup' ? Math.max(0, (data.note.duration_ms || lastEnd(data)) - 5 * 60_000) : 0;
   let transcript = ai.transcriptText(data.segments, data.annotations, { fromMs });
-  if (!transcript.trim()) transcript = '(a transcrição ainda está vazia)';
-  const summary = data.note.summary ? `\nResumo já gerado:\n${data.note.summary.overview}\n` : '';
+  if (!transcript.trim()) transcript = t('(a transcrição ainda está vazia)');
+  const summary = data.note.summary ? `\n${t('Resumo já gerado:')}\n${data.note.summary.overview}\n` : '';
   const budget = max - 4000 - history.reduce((n, m) => n + m.content.length, 0);
-  const header = mode === 'catchup' ? 'Últimos 5 minutos da aula' : 'Transcrição da aula';
+  const header = mode === 'catchup' ? t('Últimos 5 minutos da aula') : t('Transcrição da aula');
   return [
-    { role: 'system', content: `${ai.SYSTEM_NOTE}\n\nAula: «${data.note.title}» (${new Date(data.note.created_at).toLocaleDateString('pt-PT')})${summary}\n${header}:\n${ai.fit(transcript, Math.max(4000, budget))}` },
+    { role: 'system', content: `${prompt('note')}\n\n${t('Aula: «{title}» ({date})', { title: data.note.title, date: new Date(data.note.created_at).toLocaleDateString(locale()) })}${summary}\n${header}:\n${ai.fit(transcript, Math.max(4000, budget))}` },
     ...history.slice(-historyFor(providerId)).map((m) => ({ role: m.role, content: m.content })),
     { role: 'user', content: question },
   ];
@@ -733,14 +766,14 @@ const lastEnd = (data) => data.segments.reduce((m, s) => Math.max(m, s.end_ms), 
 
 function globalMessages(history, question, max, providerId) {
   const summaries = db.allSummaries().map((n) => {
-    const d = new Date(n.created_at).toLocaleDateString('pt-PT');
-    return `• «${n.title}» (${d}, ${ai.fmt(n.duration_ms)}): ${n.summary?.overview || 'sem resumo'}${n.summary?.keywords?.length ? ` [${n.summary.keywords.join(', ')}]` : ''}`;
+    const d = new Date(n.created_at).toLocaleDateString(locale());
+    return `• «${n.title}» (${d}, ${ai.fmt(n.duration_ms)}): ${n.summary?.overview || t('sem resumo')}${n.summary?.keywords?.length ? ` [${n.summary.keywords.join(', ')}]` : ''}`;
   }).join('\n');
   const hits = db.retrieve(`${question} ${history.slice(-2).map((m) => m.content).join(' ')}`.slice(0, 400), 60)
     .map((h) => `«${h.title}» [${ai.fmt(h.start_ms)}]: ${h.text}`).join('\n');
-  const ctx = `Aulas gravadas:\n${summaries || '(nenhuma)'}\n\nExcertos relevantes:\n${hits || '(nenhum excerto encontrado)'}`;
+  const ctx = `${t('Aulas gravadas:')}\n${summaries || t('(nenhuma)')}\n\n${t('Excertos relevantes:')}\n${hits || t('(nenhum excerto encontrado)')}`;
   return [
-    { role: 'system', content: `${ai.SYSTEM_GLOBAL}\n\n${ai.fit(ctx, max - 4000)}` },
+    { role: 'system', content: `${prompt('global')}\n\n${ai.fit(ctx, max - 4000)}` },
     ...history.slice(-historyFor(providerId)).map((m) => ({ role: m.role, content: m.content })),
     { role: 'user', content: question },
   ];
@@ -782,6 +815,17 @@ function saveImage(noteId, buffer, ext = 'png') {
   return `images/${name}`;
 }
 
+/** iPhone photos (HEIC) can't be shown by the app: turn them into JPEG with the converter built into macOS. */
+async function readImage(file) {
+  const ext = path.extname(file).slice(1).toLowerCase() || 'png';
+  if (ext !== 'heic') return { data: fs.readFileSync(file), ext };
+  const out = path.join(tmpDir, `heic-${Date.now()}.jpg`);
+  try {
+    await promisify(execFile)('/usr/bin/sips', ['-s', 'format', 'jpeg', file, '--out', out]);
+    return { data: fs.readFileSync(out), ext: 'jpg' };
+  } finally { fs.rmSync(out, { force: true }); }
+}
+
 function insertImage(noteId, tMs, rel) {
   const seg = db.addSegment({ note_id: noteId, start_ms: tMs, end_ms: tMs, kind: 'image', image_path: rel, text: '' });
   const ann = db.addAnnotation({ note_id: noteId, segment_id: seg.id, t_ms: tMs, kind: 'image', image_path: rel });
@@ -806,7 +850,7 @@ async function captureSource(sourceId) {
   const f = screen.getPrimaryDisplay().scaleFactor;
   const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: width * f, height: height * f } });
   const src = sources.find((s) => s.id === sourceId);
-  if (!src || src.thumbnail.isEmpty()) throw new Error('Não foi possível capturar esta janela.');
+  if (!src || src.thumbnail.isEmpty()) throw new Error(t('Não foi possível capturar esta janela.'));
   return src.thumbnail.toPNG();
 }
 
@@ -819,13 +863,18 @@ function registerIpc() {
     stats: db.stats(),
     whisper: whisper.status(getSettings()),
     quota: quotaState(),
-    providers: ai.PROVIDERS,
+    providers: ai.providersInfo(),
+    lang: uiLang(),
     platform: process.platform,
     version: app.getVersion(),
   }));
 
   handle('settings:get', () => getSettings());
-  handle('settings:set', (patch) => saveSettings(patch));
+  handle('settings:set', (patch) => {
+    const saved = saveSettings(patch);
+    if (patch.uiLanguage) { applyLanguage(); buildMenu(); }
+    return saved;
+  });
 
   handle('folders:list', () => db.listFolders());
   handle('folders:create', (name) => db.createFolder(name));
@@ -843,7 +892,7 @@ function registerIpc() {
   handle('notes:update', (id, patch) => { db.updateNote(id, patch); return db.getNote(id).note; });
   handle('notes:delete', (id) => {
     const n = db.getNoteRow(id);
-    if (sessions.has(id)) throw new Error('Pára a gravação antes de apagar.');
+    if (sessions.has(id)) throw new Error(t('Pára a gravação antes de apagar.'));
     db.deleteNote(id);
     if (n?.audio_path) fs.rmSync(mediaPath(n.audio_path), { force: true });
     for (const f of fs.readdirSync(imagesDir)) if (f.startsWith(`${id}-`)) fs.rmSync(path.join(imagesDir, f), { force: true });
@@ -876,12 +925,12 @@ function registerIpc() {
 
   handle('images:pick', async (noteId, tMs) => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-      title: 'Anexar imagem ou slide', properties: ['openFile'],
-      filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic'] }],
+      title: t('Anexar imagem ou slide'), properties: ['openFile'],
+      filters: [{ name: t('Imagens'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', ...(process.platform === 'darwin' ? ['heic'] : [])] }],
     });
     if (canceled || !filePaths[0]) return null;
-    const ext = path.extname(filePaths[0]).slice(1).toLowerCase() || 'png';
-    return insertImage(noteId, tMs, saveImage(noteId, fs.readFileSync(filePaths[0]), ext));
+    const file = await readImage(filePaths[0]);
+    return insertImage(noteId, tMs, saveImage(noteId, file.data, file.ext));
   });
   handle('images:sources', () => listCaptureSources());
   handle('images:capture', async (noteId, tMs, sourceId) => insertImage(noteId, tMs, saveImage(noteId, await captureSource(sourceId))));
@@ -987,63 +1036,70 @@ function buildMenu() {
     {
       label: app.name,
       submenu: [
-        { role: 'about', label: 'Acerca do LectureNote' },
+        { role: 'about', label: t('Acerca do LectureNote') },
         { type: 'separator' },
-        { label: 'Definições…', accelerator: 'CmdOrCtrl+,', click: m('settings') },
+        { label: t('Definições…'), accelerator: 'CmdOrCtrl+,', click: m('settings') },
         { type: 'separator' },
-        { role: 'hide', label: 'Ocultar LectureNote' }, { role: 'hideOthers' }, { role: 'unhide' },
+        { role: 'hide', label: t('Ocultar LectureNote') }, { role: 'hideOthers', label: t('Ocultar outros') }, { role: 'unhide', label: t('Mostrar tudo') },
         { type: 'separator' },
-        { role: 'quit', label: 'Sair do LectureNote' },
+        { role: 'quit', label: t('Sair do LectureNote') },
       ],
     },
     {
-      label: 'Ficheiro',
+      label: t('Ficheiro'),
       submenu: [
-        { label: 'Nova aula', accelerator: 'CmdOrCtrl+N', click: m('new-note') },
-        { label: 'Importar áudio…', accelerator: 'CmdOrCtrl+O', click: m('import') },
+        { label: t('Nova aula'), accelerator: 'CmdOrCtrl+N', click: m('new-note') },
+        { label: t('Importar áudio…'), accelerator: 'CmdOrCtrl+O', click: m('import') },
         { type: 'separator' },
-        { label: 'Novo separador', accelerator: 'CmdOrCtrl+T', click: m('new-tab') },
-        { label: 'Fechar separador', accelerator: 'CmdOrCtrl+W', click: m('close-tab') },
+        { label: t('Novo separador'), accelerator: 'CmdOrCtrl+T', click: m('new-tab') },
+        { label: t('Fechar separador'), accelerator: 'CmdOrCtrl+W', click: m('close-tab') },
         { type: 'separator' },
-        { label: 'Exportar Markdown…', accelerator: 'CmdOrCtrl+Shift+E', click: m('export-md') },
-        { label: 'Exportar PDF…', accelerator: 'CmdOrCtrl+P', click: m('export-pdf') },
+        { label: t('Exportar Markdown…'), accelerator: 'CmdOrCtrl+Shift+E', click: m('export-md') },
+        { label: t('Exportar PDF…'), accelerator: 'CmdOrCtrl+P', click: m('export-pdf') },
       ],
     },
     {
-      label: 'Editar',
+      label: t('Editar'),
       submenu: [
-        { role: 'undo', label: 'Desfazer' }, { role: 'redo', label: 'Refazer' }, { type: 'separator' },
-        { role: 'cut', label: 'Cortar' }, { role: 'copy', label: 'Copiar' }, { role: 'paste', label: 'Colar' },
-        { role: 'selectAll', label: 'Selecionar tudo' }, { type: 'separator' },
-        { label: 'Pesquisar…', accelerator: 'CmdOrCtrl+K', click: m('search') },
+        { role: 'undo', label: t('Desfazer') }, { role: 'redo', label: t('Refazer') }, { type: 'separator' },
+        { role: 'cut', label: t('Cortar') }, { role: 'copy', label: t('Copiar') }, { role: 'paste', label: t('Colar') },
+        { role: 'selectAll', label: t('Selecionar tudo') }, { type: 'separator' },
+        { label: t('Pesquisar…'), accelerator: 'CmdOrCtrl+K', click: m('search') },
       ],
     },
     {
-      label: 'Gravação',
+      label: t('Gravação'),
       submenu: [
-        { label: 'Pausar / Retomar', accelerator: 'CmdOrCtrl+Shift+P', click: m('rec-toggle') },
-        { label: 'Silenciar microfone', accelerator: 'CmdOrCtrl+Shift+M', click: m('rec-mute') },
-        { label: 'Parar gravação', accelerator: 'CmdOrCtrl+Shift+.', click: m('rec-stop') },
+        { label: t('Pausar / Retomar'), accelerator: 'CmdOrCtrl+Shift+P', click: m('rec-toggle') },
+        { label: t('Silenciar microfone'), accelerator: 'CmdOrCtrl+Shift+M', click: m('rec-mute') },
+        { label: t('Parar gravação'), accelerator: 'CmdOrCtrl+Shift+.', click: m('rec-stop') },
         { type: 'separator' },
-        { label: 'Destacar este momento', accelerator: 'CmdOrCtrl+Shift+H', click: m('rec-highlight') },
-        { label: 'Comentar este momento', accelerator: 'CmdOrCtrl+Shift+C', click: m('rec-comment') },
-        { label: 'Capturar slide', accelerator: 'CmdOrCtrl+Shift+S', click: m('rec-capture') },
+        { label: t('Destacar este momento'), accelerator: 'CmdOrCtrl+Shift+H', click: m('rec-highlight') },
+        { label: t('Comentar este momento'), accelerator: 'CmdOrCtrl+Shift+C', click: m('rec-comment') },
+        { label: t('Capturar slide'), accelerator: 'CmdOrCtrl+Shift+S', click: m('rec-capture') },
       ],
     },
     {
-      label: 'Ver',
+      label: t('Ver'),
       submenu: [
-        { label: 'Alternar tema claro/escuro', accelerator: 'CmdOrCtrl+Shift+L', click: m('toggle-theme') },
-        { label: 'Mostrar/ocultar barra lateral', accelerator: 'CmdOrCtrl+Alt+S', click: m('toggle-sidebar') },
-        { label: 'Mostrar/ocultar painel de IA', accelerator: 'CmdOrCtrl+Alt+B', click: m('toggle-right') },
+        { label: t('Alternar tema claro/escuro'), accelerator: 'CmdOrCtrl+Shift+L', click: m('toggle-theme') },
+        { label: t('Mostrar/ocultar barra lateral'), accelerator: 'CmdOrCtrl+Alt+S', click: m('toggle-sidebar') },
+        { label: t('Mostrar/ocultar painel de IA'), accelerator: 'CmdOrCtrl+Alt+B', click: m('toggle-right') },
         { type: 'separator' },
-        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+        { role: 'resetZoom', label: t('Tamanho real') }, { role: 'zoomIn', label: t('Ampliar') }, { role: 'zoomOut', label: t('Reduzir') },
         { type: 'separator' },
-        { role: 'togglefullscreen', label: 'Ecrã inteiro' },
+        { role: 'togglefullscreen', label: t('Ecrã inteiro') },
         ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }]),
       ],
     },
-    { role: 'windowMenu', label: 'Janela' },
+    {
+      role: 'windowMenu',
+      label: t('Janela'),
+      submenu: [
+        { role: 'minimize', label: t('Minimizar') }, { role: 'zoom', label: t('Redimensionar') },
+        ...(process.platform === 'darwin' ? [{ type: 'separator' }, { role: 'front', label: t('Trazer tudo para a frente') }] : []),
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -1093,8 +1149,8 @@ function createWindow() {
     if (!sessions.size || win.forceClose) return;
     e.preventDefault();
     const { response } = await dialog.showMessageBox(win, {
-      type: 'question', buttons: ['Parar e fechar', 'Continuar a gravar'], defaultId: 1, cancelId: 1,
-      message: 'Há uma gravação em curso.', detail: 'A gravação será guardada antes de fechar.',
+      type: 'question', buttons: [t('Parar e fechar'), t('Continuar a gravar')], defaultId: 1, cancelId: 1,
+      message: t('Há uma gravação em curso.'), detail: t('A gravação será guardada antes de fechar.'),
     });
     if (response === 0) {
       for (const id of [...sessions.keys()]) await stopSession(id);
@@ -1120,6 +1176,7 @@ app.whenReady().then(async () => {
   for (const d of [audioDir, imagesDir, tmpDir]) fs.mkdirSync(d, { recursive: true });
   whisper.setModelsDir(path.join(dataDir, 'models'));
   db.init(dataDir);
+  initLanguage();
   await recoverInterrupted();
 
   // Grant mic (getUserMedia) and enumerate devices for our own window only.

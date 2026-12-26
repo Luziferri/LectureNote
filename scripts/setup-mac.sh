@@ -8,30 +8,30 @@ HF="https://huggingface.co/ggerganov/whisper.cpp/resolve/main"
 
 echo "==> Homebrew"
 if ! command -v brew >/dev/null 2>&1; then
-  echo "Homebrew não está instalado. Instala primeiro: https://brew.sh" >&2
+  echo "Homebrew is not installed. Install it first: https://brew.sh" >&2
   exit 1
 fi
 
-echo "==> whisper.cpp (whisper-cli + whisper-server, aceleração Metal) e ffmpeg"
+echo "==> whisper.cpp (whisper-cli + whisper-server, Metal acceleration) and ffmpeg"
 brew install whisper-cpp ffmpeg
 
-echo "==> Modelos Whisper em $MODELS_DIR"
+echo "==> Whisper models in $MODELS_DIR"
 mkdir -p "$MODELS_DIR"
 for m in base small; do
   f="ggml-$m.bin"
   if [ -f "$MODELS_DIR/$f" ]; then
-    echo "    $f já existe"
+    echo "    $f already exists"
   else
-    echo "    a descarregar $f…"
+    echo "    downloading $f…"
     curl -L --fail --progress-bar -o "$MODELS_DIR/$f.part" "$HF/$f"
     mv "$MODELS_DIR/$f.part" "$MODELS_DIR/$f"
   fi
 done
 
-echo "==> Dependências npm"
+echo "==> npm dependencies"
 cd "$(dirname "$0")/.."
 npm install
 
 echo
-echo "Pronto. Para abrir em modo de desenvolvimento:  npm run dev"
-echo "Para gerar a app (.dmg em release/):           npm run build:mac"
+echo "Done. To open it in development mode:  npm run dev"
+echo "To build the app (.dmg in release/):   npm run build:mac"

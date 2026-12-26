@@ -2,6 +2,8 @@
 // Each provider carries honest metadata (tier, speed, how to get a key) shown in Settings,
 // because the app is shared with people who set it up on their own.
 
+const { t } = require('./i18n.cjs');
+
 const PROVIDERS = {
   gemini: { label: 'Google AI Studio', defaultModel: 'gemini-flash-lite-latest', needsKey: true, maxChars: 600_000, firstByteMs: 60_000, keyUrl: 'https://aistudio.google.com/apikey' },
   groq: { label: 'Groq', defaultModel: 'openai/gpt-oss-120b', needsKey: true, maxChars: 22_000, keyUrl: 'https://console.groq.com/keys' },
@@ -58,17 +60,21 @@ const INFO = {
     steps: ['Só funciona com um plano pago em console.mistral.ai.'],
   },
   ollama: {
-    tier: 'local', speed: 'Depende do Mac (lento a carregar da 1.ª vez)',
-    note: 'Corre no teu Mac, sem internet e sem limites. Respostas mais fracas do que na cloud.',
+    tier: 'local', speed: 'Depende do computador (lento a carregar da 1.ª vez)',
+    note: 'Corre no teu computador, sem internet e sem limites. Respostas mais fracas do que na cloud.',
     steps: ['Instala a app em ollama.com/download.', 'No Terminal: ollama pull qwen2.5:7b', 'Deixa a app Ollama aberta.'],
   },
   lmstudio: {
-    tier: 'local', speed: 'Depende do Mac',
+    tier: 'local', speed: 'Depende do computador',
     note: 'Alternativa ao Ollama, com interface gráfica.',
     steps: ['Instala o LM Studio (lmstudio.ai) e descarrega um modelo.', 'No separador «Developer», liga o servidor local.'],
   },
 };
 for (const [id, info] of Object.entries(INFO)) Object.assign(PROVIDERS[id], info);
+/** Provider details for the UI, in the language of the app. */
+const providersInfo = () => Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, {
+  ...p, speed: t(p.speed), note: t(p.note), steps: p.steps.map((step) => t(step)),
+}]));
 
 const DEFAULT_PROVIDERS = [
   { id: 'groq', enabled: true, apiKey: '', model: PROVIDERS.groq.defaultModel },
@@ -89,7 +95,7 @@ async function* readLines(res, signal) {
   const dec = new TextDecoder();
   let buf = '';
   for (;;) {
-    if (signal?.aborted) throw new Error('cancelado');
+    if (signal?.aborted) throw new Error(t('cancelado'));
     const { done, value } = await reader.read();
     if (done) break;
     buf += dec.decode(value, { stream: true });
@@ -171,7 +177,7 @@ async function* streamOpenAICompatible(url, headers, cfg, messages, { json, sign
   onHeaders?.(res.headers);
   if (!res.ok) throw await failText(res);
   for await (const evt of sseData(res, signal)) {
-    if (evt.error) throw new Error(evt.error.message || 'erro do fornecedor');
+    if (evt.error) throw new Error(evt.error.message || t('erro do fornecedor'));
     const text = evt?.choices?.[0]?.delta?.content || '';
     if (text) yield text;
   }
@@ -188,15 +194,15 @@ async function ollamaModel(base, wanted) {
     const r = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(3000) });
     tags = (await r.json()).models || [];
   } catch {
-    throw new Error('o Ollama não está a correr (abre a app Ollama)');
+    throw new Error(t('o Ollama não está a correr (abre a app Ollama)'));
   }
-  const names = tags.map((t) => t.name);
+  const names = tags.map((m) => m.name);
   const notText = /vision|embed|minilm|nomic|whisper|llava|mllama/i;
   if (!notText.test(wanted) && (names.includes(wanted) || names.includes(`${wanted}:latest`))) return wanted;
   // Smallest general text model first (speed), coder models last.
-  const text = tags.filter((t) => !notText.test(t.name)).sort((a, b) => (/coder/i.test(a.name) - /coder/i.test(b.name)) || a.size - b.size).map((t) => t.name);
+  const text = tags.filter((m) => !notText.test(m.name)).sort((a, b) => (/coder/i.test(a.name) - /coder/i.test(b.name)) || a.size - b.size).map((m) => m.name);
   const pick = text[0];
-  if (!pick) throw new Error(`o Ollama não tem modelos de texto. Corre no Terminal: ollama pull ${PROVIDERS.ollama.defaultModel}`);
+  if (!pick) throw new Error(t('o Ollama não tem modelos de texto. Corre no Terminal: ollama pull {model}', { model: PROVIDERS.ollama.defaultModel }));
   return pick;
 }
 
@@ -227,8 +233,8 @@ async function* streamLmStudio(cfg, messages, opts) {
     try {
       const r = await fetch(`${base}/v1/models`, { signal: AbortSignal.timeout(3000) });
       model = (await r.json()).data?.[0]?.id;
-    } catch { throw new Error('o LM Studio não está a correr (ativa o servidor local na app LM Studio)'); }
-    if (!model) throw new Error('o LM Studio não tem nenhum modelo carregado');
+    } catch { throw new Error(t('o LM Studio não está a correr (ativa o servidor local na app LM Studio)')); }
+    if (!model) throw new Error(t('o LM Studio não tem nenhum modelo carregado'));
   }
   yield* streamOpenAICompatible(`${base}/v1/chat/completions`, {}, { ...cfg, model }, messages, opts);
 }
@@ -287,24 +293,28 @@ function streamFor(cfg, messages, opts) {
       return streamOpenAICompatible(PROVIDERS[cfg.id].url, { Authorization: `Bearer ${cfg.apiKey}` }, cfg, messages, opts);
     case 'lmstudio': return streamLmStudio(cfg, messages, opts);
     case 'ollama': return streamOllama(cfg, messages, opts);
-    default: throw new Error(`Fornecedor desconhecido: ${cfg.id}`);
+    default: throw new Error(t('Fornecedor desconhecido: {id}', { id: cfg.id }));
   }
 }
 
 /** Turn provider errors into one line that says what happened and what to do. */
 function friendly(cfg, err) {
   const m = `${err.cause?.code || ''} ${err.message || ''}`;
-  if (/mllama|unknown model architecture|vision/i.test(m)) return `o modelo «${cfg.model}» é de imagem e não serve para texto. Escolhe outro modelo nas Definições.`;
-  if (/HTTP 410|gone|deprecat|end of life/i.test(m)) return `o modelo «${cfg.model}» foi retirado pelo fornecedor. Escolhe outro modelo.`;
-  if (/not found|pull/i.test(m) && cfg.id === 'ollama') return `o modelo «${cfg.model}» não está instalado (ollama pull ${cfg.model}).`;
-  if (/HTTP 402|PAYMENT_METHOD_REQUIRED|payment|billing|insufficient.*(balance|credit)/i.test(m)) return 'este fornecedor exige um método de pagamento ou créditos na conta. Desliga-o ou usa outro.';
-  if (/HTTP 401|HTTP 403|API key not valid|invalid.*key/i.test(m)) return 'a API key não é válida. Volta a colá-la nas Definições.';
-  if (/HTTP 429/.test(m) && /limit: 0|free_tier.*0|FreeTier/i.test(m)) return 'esta conta não tem plano grátis para este modelo (acontece em algumas regiões/contas). Usa o Groq ou a NVIDIA.';
-  if (/HTTP 429|quota|rate/i.test(m)) return 'atingiste o limite gratuito por agora. Tenta daqui a um minuto (ou amanhã, se for o limite diário).';
-  if (/HTTP 400/.test(m) && /API key|API_KEY_INVALID/i.test(m)) return 'a API key não é válida. Volta a copiá-la por inteiro.';
-  if (/ECONNREFUSED|fetch failed|ENOTFOUND|network/i.test(m)) return cfg.id === 'ollama' ? 'o Ollama não está a correr (abre a app Ollama).' : 'sem ligação à internet.';
-  if (/HTTP 50[23]|HTTP 529|overloaded|high demand|UNAVAILABLE/i.test(m)) return 'está sobrecarregado neste momento (é temporário, do lado do fornecedor). Tenta daqui a um minuto.';
-  if (/aborted|timeout/i.test(m)) return `não respondeu a tempo (${Math.round((PROVIDERS[cfg.id].firstByteMs || 30_000) / 1000)} s). Modelos grandes podem estar sobrecarregados: tenta outra vez ou usa o Groq.`;
+  if (/mllama|unknown model architecture|vision/i.test(m)) return t('o modelo «{model}» é de imagem e não serve para texto. Escolhe outro modelo nas Definições.', { model: cfg.model });
+  if (/HTTP 410|gone|deprecat|end of life/i.test(m)) return t('o modelo «{model}» foi retirado pelo fornecedor. Escolhe outro modelo.', { model: cfg.model });
+  if (/not found|pull/i.test(m) && cfg.id === 'ollama') return t('o modelo «{model}» não está instalado (ollama pull {model}).', { model: cfg.model });
+  if (/HTTP 402|PAYMENT_METHOD_REQUIRED|payment|billing|insufficient.*(balance|credit)/i.test(m)) return t('este fornecedor exige um método de pagamento ou créditos na conta. Desliga-o ou usa outro.');
+  if (/HTTP 401|HTTP 403|API key not valid|invalid.*key/i.test(m)) return t('a API key não é válida. Volta a colá-la nas Definições.');
+  if (/HTTP 429/.test(m) && /limit: 0|free_tier.*0|FreeTier/i.test(m)) return t('esta conta não tem plano grátis para este modelo (acontece em algumas regiões/contas). Usa o Groq ou a NVIDIA.');
+  if (/HTTP 429|quota|rate/i.test(m)) return t('atingiste o limite gratuito por agora. Tenta daqui a um minuto (ou amanhã, se for o limite diário).');
+  if (/HTTP 400/.test(m) && /API key|API_KEY_INVALID/i.test(m)) return t('a API key não é válida. Volta a copiá-la por inteiro.');
+  if (/ECONNREFUSED|fetch failed|ENOTFOUND|network/i.test(m)) {
+    if (cfg.id === 'ollama') return t('o Ollama não está a correr (abre a app Ollama)');
+    if (cfg.id === 'lmstudio') return t('o LM Studio não está a correr (ativa o servidor local na app LM Studio)');
+    return t('sem ligação à internet.');
+  }
+  if (/HTTP 50[23]|HTTP 529|overloaded|high demand|UNAVAILABLE/i.test(m)) return t('está sobrecarregado neste momento (é temporário, do lado do fornecedor). Tenta daqui a um minuto.');
+  if (/aborted|timeout/i.test(m)) return t('não respondeu a tempo ({s} s). Modelos grandes podem estar sobrecarregados: tenta outra vez ou usa o Groq.', { s: Math.round((PROVIDERS[cfg.id].firstByteMs || 30_000) / 1000) });
   return m.replace(/\s+/g, ' ').trim().slice(0, 160);
 }
 
@@ -355,7 +365,7 @@ function keyStatus(id, keys) {
  */
 async function run(providers, buildMessages, { onDelta, onAttempt, onModelFix, onQuota, onUsage, onNeedsPayment, json = false, signal } = {}) {
   const order = providers.filter(usable);
-  if (!order.length) throw new Error('Nenhum fornecedor de IA configurado. Abre as Definições e cola uma API key gratuita (ou ativa o Ollama).');
+  if (!order.length) throw new Error(t('Nenhum fornecedor de IA configurado. Abre as Definições e cola uma API key gratuita (ou ativa o Ollama).'));
   const errors = [];
 
   const attempt = async (cfg, p, messages) => {
@@ -385,7 +395,7 @@ async function run(providers, buildMessages, { onDelta, onAttempt, onModelFix, o
           await new Promise((r) => setTimeout(r, 1500));
           try { return await stream(); } catch (err2) {
             if (text || !BUSY.test(err2.message) || !LIGHTER[cfg.id] || model === LIGHTER[cfg.id]) throw err2;
-            onAttempt?.(`${p.label} (modelo mais leve)`, `${p.label}: sobrecarregado neste momento`, !p.needsKey);
+            onAttempt?.(t('{name} (modelo mais leve)', { name: p.label }), t('{name}: sobrecarregado neste momento', { name: p.label }), !p.needsKey);
             model = LIGHTER[cfg.id];
             return await stream(); // not remembered: next time the usual model is tried first
           }
@@ -405,7 +415,7 @@ async function run(providers, buildMessages, { onDelta, onAttempt, onModelFix, o
         onModelFix?.(cfg.id, fixed);
         await stream();
       }
-      if (!text.trim()) throw new Error('resposta vazia');
+      if (!text.trim()) throw new Error(t('resposta vazia'));
       // ~4 characters per token: an estimate, labelled as such in the UI.
       onUsage?.(cfg.id, Math.round((messages.reduce((n, m) => n + m.content.length, 0) + text.length) / 4));
       return { provider: cfg.id, text };
@@ -432,8 +442,8 @@ async function run(providers, buildMessages, { onDelta, onAttempt, onModelFix, o
         if (key != null) keyCursor[cfg.id] = index;
         return out;
       } catch (err) {
-        if (signal?.aborted) throw new Error('Pedido cancelado');
-        if (err.partial) throw new Error(`${p.label} interrompeu a resposta: ${err.message}`);
+        if (signal?.aborted) throw new Error(t('Pedido cancelado'));
+        if (err.partial) throw new Error(t('{name} interrompeu a resposta: {err}', { name: p.label, err: err.message }));
         const lastKey = n === plan.length - 1;
         errors.push(`${label}: ${friendly(c, err)}`);
         if (key != null && KEY_PROBLEM.test(err.message)) {
@@ -445,14 +455,14 @@ async function run(providers, buildMessages, { onDelta, onAttempt, onModelFix, o
       }
     }
   }
-  throw new Error(`Nenhuma IA conseguiu responder.\n${errors.map((e) => `• ${e}`).join('\n')}`);
+  throw new Error(`${t('Nenhuma IA conseguiu responder.')}\n${errors.map((e) => `• ${e}`).join('\n')}`);
 }
 
 async function test(cfg, onModelFix, hooks = {}) {
   const t0 = Date.now();
   let fixedTo = null;
   const out = await run([{ ...cfg, enabled: true }], () => [
-    { role: 'user', content: 'Responde apenas com a palavra: ok' },
+    { role: 'user', content: t('Responde apenas com a palavra: ok') },
   ], { ...hooks, onModelFix: (id, m) => { fixedTo = m; onModelFix?.(id, m); } });
   return { ok: true, ms: Date.now() - t0, provider: out.provider, sample: out.text.slice(0, 40), model: fixedTo };
 }
@@ -502,14 +512,14 @@ function transcriptText(segments, annotations = [], { fromMs = 0 } = {}) {
   for (const a of annotations) {
     if (!a.segment_id) continue;
     const list = notesBySeg.get(a.segment_id) || [];
-    if (a.kind === 'highlight') list.push('(o aluno destacou este momento)');
-    if (a.kind === 'comment' && a.text) list.push(`(nota do aluno: ${a.text})`);
+    if (a.kind === 'highlight') list.push(t('(o aluno destacou este momento)'));
+    if (a.kind === 'comment' && a.text) list.push(t('(nota do aluno: {text})', { text: a.text }));
     notesBySeg.set(a.segment_id, list);
   }
   return segments
     .filter((s) => s.end_ms >= fromMs)
     .map((s) => {
-      if (s.kind === 'image') return `[${fmt(s.start_ms)}] [slide/imagem anexada]`;
+      if (s.kind === 'image') return `[${fmt(s.start_ms)}] ${t('[slide/imagem anexada]')}`;
       const extra = notesBySeg.get(s.id)?.join(' ') || '';
       return `[${fmt(s.start_ms)}] ${s.speaker}: ${s.text}${s.highlighted ? ' ★' : ''}${extra ? ` ${extra}` : ''}`;
     })
@@ -520,41 +530,15 @@ function transcriptText(segments, annotations = [], { fromMs = 0 } = {}) {
 function fit(text, maxChars) {
   if (text.length <= maxChars) return text;
   const head = Math.floor(maxChars * 0.3);
-  const tail = maxChars - head - 40;
-  return `${text.slice(0, head)}\n[… parte do meio omitida por limite de contexto …]\n${text.slice(-tail)}`;
+  const gap = `\n${t('[… parte do meio omitida por limite de contexto …]')}\n`;
+  const tail = Math.max(0, maxChars - head - gap.length);
+  return text.slice(0, head) + gap + (tail ? text.slice(-tail) : '');
 }
-
-const SYSTEM_NOTE = `És o LectureNote, um assistente de estudo para estudantes universitários.
-Tens acesso à transcrição (gerada automaticamente, pode ter erros) de uma aula.
-Regras:
-- Responde na língua em que o aluno escreve (por defeito, português de Portugal).
-- Baseia-te na transcrição. Se a resposta não estiver lá, diz isso claramente e só depois acrescenta conhecimento geral, assinalado como tal.
-- Cita os momentos relevantes com o timestamp entre parênteses retos, por exemplo [12:40], para o aluno poder saltar para lá.
-- Sê conciso e estruturado: listas curtas, negrito para conceitos-chave.`;
-
-const SYSTEM_GLOBAL = `És o LectureNote, um assistente de estudo com acesso a TODAS as aulas gravadas pelo aluno.
-Recebes resumos das aulas e excertos de transcrição relevantes para a pergunta.
-- Responde na língua do aluno (por defeito, português de Portugal).
-- Quando usares informação de uma aula, indica o nome da aula e o timestamp, por exemplo «Microeconomia I · [14:02]».
-- Se a informação não existir nas aulas, diz isso claramente.`;
-
-const OUTLINE_PROMPT = `Analisa a transcrição da aula abaixo e devolve APENAS um objeto JSON válido (sem markdown) com esta forma:
-{
-  "title": "título curto e específico da aula (máx. 60 caracteres)",
-  "overview": "resumo de 2 a 4 frases do que foi ensinado",
-  "keywords": ["5 a 10 conceitos-chave"],
-  "sections": [
-    { "title": "nome da secção/tópico", "start": "mm:ss", "bullets": ["2 a 5 pontos-chave concretos, com definições, fórmulas ou exemplos dados pelo professor"] }
-  ],
-  "action_items": ["trabalhos, leituras, prazos ou avisos de exame mencionados (vazio se não houver)"]
-}
-Usa os timestamps reais da transcrição para "start". Cria uma secção por mudança de tópico (tipicamente a cada 5 a 15 minutos).
-Escreve na língua predominante da aula.`;
 
 function parseJson(text) {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
-  if (start < 0 || end < start) throw new Error('A IA não devolveu JSON');
+  if (start < 0 || end < start) throw new Error(t('A IA não devolveu JSON'));
   const obj = JSON.parse(text.slice(start, end + 1));
   const toMs = (s) => {
     const parts = String(s || '0').split(':').map(Number);
@@ -565,7 +549,7 @@ function parseJson(text) {
     overview: String(obj.overview || ''),
     keywords: Array.isArray(obj.keywords) ? obj.keywords.map(String).slice(0, 12) : [],
     sections: Array.isArray(obj.sections) ? obj.sections.map((s) => ({
-      title: String(s.title || 'Secção'),
+      title: String(s.title || t('Secção')),
       start_ms: toMs(s.start),
       bullets: Array.isArray(s.bullets) ? s.bullets.map(String) : [],
     })).sort((a, b) => a.start_ms - b.start_ms) : [],
@@ -574,6 +558,5 @@ function parseJson(text) {
 }
 
 module.exports = {
-  PROVIDERS, DEFAULT_PROVIDERS, run, test, warmOllama, unloadOllama, setOllamaKeepAlive, usable, keysOf, keyStatus, testKeys, transcriptText, fit, fmt, parseJson,
-  SYSTEM_NOTE, SYSTEM_GLOBAL, OUTLINE_PROMPT,
+  PROVIDERS, DEFAULT_PROVIDERS, providersInfo, run, test, warmOllama, unloadOllama, setOllamaKeepAlive, usable, keysOf, keyStatus, testKeys, transcriptText, fit, fmt, parseJson,
 };

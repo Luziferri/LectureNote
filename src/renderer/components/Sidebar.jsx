@@ -3,6 +3,7 @@ import { Home, MessageSquare, Hash, Folder, Plus, ChevronDown, ChevronRight, Set
 import { useStore } from '../store.js';
 import { cx, IconButton, Menu } from './ui.jsx';
 import { fmtDuration, sc } from '../lib/format.js';
+import { t } from '../lib/i18n.js';
 
 /** The product's mark: a highlighter stroke under a lowercase "l" — what a student does to a lecture. */
 export function LogoMark({ size = 22 }) {
@@ -81,7 +82,7 @@ export default function Sidebar() {
     if (n.trim()) { await window.ln.folders.rename(id, n.trim()); refreshLists(); }
   };
   const remove = async (f) => {
-    if (!confirm(`Apagar a pasta «${f.name}»? As aulas passam para «General».`)) return;
+    if (!confirm(t('Apagar a pasta «{name}»? As aulas passam para «General».', { name: f.name }))) return;
     await window.ln.folders.remove(f.id);
     await refreshLists();
     if (tab?.kind === 'folder' && tab.id === f.id) navigate('home');
@@ -94,23 +95,23 @@ export default function Sidebar() {
         <span className="text-section font-semibold tracking-[-0.01em]">LectureNote</span>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Navegação principal">
+      <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label={t('Navegação principal')}>
         <div className="space-y-px">
-          <NavItem icon={Home} label="Home" active={tab?.kind === 'home'} onClick={() => navigate('home')} />
-          <NavItem icon={MessageSquare} label="AI Chat" active={tab?.kind === 'chat'} onClick={() => navigate('chat')} />
+          <NavItem icon={Home} label={t('Home')} active={tab?.kind === 'home'} onClick={() => navigate('home')} />
+          <NavItem icon={MessageSquare} label={t('AI Chat')} active={tab?.kind === 'chat'} onClick={() => navigate('chat')} />
         </div>
 
-        <Group title="Canais" open={openCh} onToggle={() => setOpenCh(!openCh)}>
+        <Group title={t('Canais')} open={openCh} onToggle={() => setOpenCh(!openCh)}>
           {channels.map((c) => (
             <NavItem key={c.id} icon={Hash} label={c.name} count={c.note_count} active={tab?.kind === 'folder' && tab.id === c.id} onClick={() => navigate('folder', c.id)} />
           ))}
         </Group>
 
         <Group
-          title="Pastas"
+          title={t('Pastas')}
           open={openF}
           onToggle={() => setOpenF(!openF)}
-          action={<IconButton size="sm" label="Nova pasta" onClick={() => { setOpenF(true); setCreating(true); }}><Plus size={14} /></IconButton>}
+          action={<IconButton size="sm" label={t('Nova pasta')} onClick={() => { setOpenF(true); setCreating(true); }}><Plus size={14} /></IconButton>}
         >
           {userFolders.map((f) => (renaming === f.id ? (
             <input
@@ -124,8 +125,8 @@ export default function Sidebar() {
           ) : (
             <NavItem key={f.id} icon={Folder} label={f.name} count={f.note_count} active={tab?.kind === 'folder' && tab.id === f.id} onClick={() => navigate('folder', f.id)}>
               <div className="absolute right-1 top-1/2 hidden -translate-y-1/2 group-hover:flex">
-                <IconButton size="sm" label="Mudar o nome" onClick={() => setRenaming(f.id)}><Pencil size={13} /></IconButton>
-                <IconButton size="sm" label="Apagar pasta" onClick={() => remove(f)}><Trash2 size={13} /></IconButton>
+                <IconButton size="sm" label={t('Mudar o nome')} onClick={() => setRenaming(f.id)}><Pencil size={13} /></IconButton>
+                <IconButton size="sm" label={t('Apagar pasta')} onClick={() => remove(f)}><Trash2 size={13} /></IconButton>
               </div>
             </NavItem>
           )))}
@@ -133,7 +134,7 @@ export default function Sidebar() {
             <input
               autoFocus
               value={name}
-              placeholder="Nome da cadeira"
+              placeholder={t('Nome da cadeira')}
               onChange={(e) => setName(e.target.value)}
               onBlur={create}
               onKeyDown={(e) => { if (e.key === 'Enter') create(); if (e.key === 'Escape') { setCreating(false); setName(''); } }}
@@ -142,7 +143,7 @@ export default function Sidebar() {
           )}
           {!userFolders.length && !creating && (
             <button type="button" onClick={() => setCreating(true)} className="w-full rounded-xl px-2.5 py-2 text-left text-small text-faint hover:text-ink">
-              Cria uma pasta por cadeira
+              {t('Cria uma pasta por cadeira')}
             </button>
           )}
         </Group>
@@ -152,21 +153,21 @@ export default function Sidebar() {
         {recording && (
           <button type="button" onClick={() => navigate('note', recording.noteId)} className="mb-3 flex w-full items-center gap-2 rounded-xl bg-surface px-3 py-2 text-left text-small">
             <span className={cx('h-2 w-2 rounded-full bg-danger', recording.state === 'recording' && 'rec-dot')} />
-            <span className="flex-1 text-ink">{recording.state === 'paused' ? 'Gravação em pausa' : 'A gravar agora'}</span>
+            <span className="flex-1 text-ink">{recording.state === 'paused' ? t('Gravação em pausa') : t('A gravar agora')}</span>
             <Mic size={13} className="text-faint" />
           </button>
         )}
         <div className="text-small text-muted">
-          <span className="tnum text-ink">{stats.notes}</span> {stats.notes === 1 ? 'aula' : 'aulas'} · <span className="tnum text-ink">{fmtDuration(stats.total_ms)}</span> transcritos
+          <span className="tnum text-ink">{stats.notes}</span> {stats.notes === 1 ? t('aula') : t('aulas')} · <span className="tnum text-ink">{fmtDuration(stats.total_ms)}</span> {t('transcritos')}
         </div>
         <div className="mt-0.5 text-small text-faint">
-          {whisper?.binary && whisper?.modelReady ? `Whisper ${whisper.model === "auto" ? "automático" : whisper.model} · local, sem limites` : 'Transcrição local por configurar'}
+          {whisper?.binary && whisper?.modelReady ? t('Whisper {model} · local, sem limites', { model: whisper.model === 'auto' ? t('automático') : whisper.model }) : t('Transcrição local por configurar')}
         </div>
         <div className="mt-3 flex items-center gap-1">
-          <IconButton label={theme === 'light' ? 'Mudar para tema escuro' : 'Mudar para tema claro'} onClick={toggleTheme}>
+          <IconButton label={theme === 'light' ? t('Mudar para tema escuro') : t('Mudar para tema claro')} onClick={toggleTheme}>
             {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
           </IconButton>
-          <IconButton label={sc("Definições (⌘,)")} onClick={() => useStore.setState({ settingsOpen: true })}>
+          <IconButton label={sc(t('Definições (⌘,)'))} onClick={() => useStore.setState({ settingsOpen: true })}>
             <Gear size={16} />
           </IconButton>
         </div>

@@ -4,6 +4,8 @@ import { useStore } from '../store.js';
 import { IconButton, Menu, cx } from './ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
 import { describeQuota } from '../lib/quota.js';
+import { cleanErr } from '../lib/format.js';
+import { t } from '../lib/i18n.js';
 
 const PROVIDER_LABEL = {
   gemini: 'Gemini', groq: 'Groq', openrouter: 'OpenRouter', cerebras: 'Cerebras', mistral: 'Mistral',
@@ -18,24 +20,24 @@ function ProviderPicker() {
   const quotaState = useStore((s) => s.quota);
   const ready = settings.providers.filter((p) => p.enabled && (!meta[p.id]?.needsKey || p.apiKey));
   const current = settings.aiProvider && settings.aiProvider !== 'auto' ? settings.aiProvider : 'auto';
-  const label = current === 'auto' ? 'Automático' : PROVIDER_LABEL[current] || current;
+  const label = current === 'auto' ? t('Automático') : PROVIDER_LABEL[current] || current;
   return (
     <Menu
       align="right"
       placement="top"
       width={260}
       trigger={() => (
-        <button type="button" title="Escolher a IA" className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-small text-muted hover:bg-raised2 hover:text-ink">
+        <button type="button" title={t('Escolher a IA')} className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-small text-muted hover:bg-raised2 hover:text-ink">
           <Sparkles size={12} />{label}<ChevronDown size={12} />
         </button>
       )}
       items={[
-        { header: 'Que IA responde · pedidos restantes' },
-        { label: 'Automático (melhor disponível)', checked: current === 'auto', onClick: () => saveSettings({ aiProvider: 'auto' }) },
+        { header: t('Que IA responde · pedidos restantes') },
+        { label: t('Automático (melhor disponível)'), checked: current === 'auto', onClick: () => saveSettings({ aiProvider: 'auto' }) },
         ...(ready.length ? ['sep'] : []),
-        ...ready.map((p) => ({ label: meta[p.id]?.label || p.id, hint: meta[p.id]?.needsKey ? describeQuota(p.id, quotaState).short || 'sem dados' : 'local', checked: current === p.id, onClick: () => saveSettings({ aiProvider: p.id }) })),
+        ...ready.map((p) => ({ label: meta[p.id]?.label || p.id, hint: meta[p.id]?.needsKey ? describeQuota(p.id, quotaState).short || t('sem dados') : 'local', checked: current === p.id, onClick: () => saveSettings({ aiProvider: p.id }) })),
         'sep',
-        { label: 'Adicionar keys…', onClick: () => useStore.setState({ settingsOpen: true, settingsSection: 'ai' }) },
+        { label: t('Adicionar keys…'), onClick: () => useStore.setState({ settingsOpen: true, settingsSection: 'ai' }) },
       ]}
     />
   );
@@ -149,27 +151,27 @@ export default function ChatThread({ noteId, quick = [], contextLabel, placehold
           className="flex-1"
           trigger={() => (
             <button type="button" className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full px-2 py-1 text-body font-medium text-ink hover:bg-hover">
-              <span className="truncate">{current?.title || 'Nova conversa'}</span>
+              <span className="truncate">{current?.title || t('Nova conversa')}</span>
               <ChevronDown size={14} className="shrink-0 text-faint" />
             </button>
           )}
           items={chats.length
-            ? [{ header: 'Conversas' }, ...chats.map((c) => ({ label: c.title, checked: c.id === chatId, onClick: () => setChatId(c.id) }))]
-            : [{ header: 'Ainda sem conversas' }]}
+            ? [{ header: t('Conversas') }, ...chats.map((c) => ({ label: c.title, checked: c.id === chatId, onClick: () => setChatId(c.id) }))]
+            : [{ header: t('Ainda sem conversas') }]}
         />
-        {chatId && <IconButton label="Apagar conversa" onClick={deleteChat}><Trash2 size={15} /></IconButton>}
-        <IconButton label="Nova conversa" onClick={newChat}><SquarePen size={15} /></IconButton>
+        {chatId && <IconButton label={t('Apagar conversa')} onClick={deleteChat}><Trash2 size={15} /></IconButton>}
+        <IconButton label={t('Nova conversa')} onClick={newChat}><SquarePen size={15} /></IconButton>
       </div>
 
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <div className={cx('mx-auto flex flex-col gap-4', wide ? 'max-w-[760px]' : '')}>
           {empty && (
             <div className="pt-6">
-              <div className="text-section font-semibold">{noteId ? 'Pergunta sobre esta aula' : 'Pergunta sobre todas as tuas aulas'}</div>
+              <div className="text-section font-semibold">{noteId ? t('Pergunta sobre esta aula') : t('Pergunta sobre todas as tuas aulas')}</div>
               <p className="mt-1 text-body text-muted">
                 {noteId
-                  ? 'Funciona durante a gravação. As respostas citam o minuto, por exemplo [12:40]; carrega no minuto para lá saltar.'
-                  : 'O LectureNote procura nas transcrições e resumos de todas as aulas gravadas e indica de que aula vem cada resposta.'}
+                  ? t('Funciona durante a gravação. As respostas citam o minuto, por exemplo [12:40]; carrega no minuto para lá saltar.')
+                  : t('O LectureNote procura nas transcrições e resumos de todas as aulas gravadas e indica de que aula vem cada resposta.')}
               </p>
             </div>
           )}
@@ -177,8 +179,8 @@ export default function ChatThread({ noteId, quick = [], contextLabel, placehold
             <div key={m.id} className="selectable ml-8 self-end whitespace-pre-wrap rounded-2xl bg-raised px-4 py-2.5 text-body text-ink">{m.content}</div>
           ) : m.role === 'error' ? (
             <div key={m.id} className="selectable whitespace-pre-wrap rounded-2xl bg-[#2c1a20] px-4 py-3 text-body text-[#ffb3bd] [[data-theme=light]_&]:bg-[#fde8ea] [[data-theme=light]_&]:text-[#a01c28]">
-              {m.content.replace(/^Error invoking remote method '[^']+': Error: /, '')}
-              <button type="button" onClick={() => useStore.setState({ settingsOpen: true, settingsSection: 'ai' })} className="mt-2 block font-medium text-ink underline underline-offset-4">Abrir definições de IA</button>
+              {cleanErr(m.content)}
+              <button type="button" onClick={() => useStore.setState({ settingsOpen: true, settingsSection: 'ai' })} className="mt-2 block font-medium text-ink underline underline-offset-4">{t('Abrir definições de IA')}</button>
             </div>
           ) : (
             <div key={m.id} className="text-body text-ink">
@@ -190,9 +192,9 @@ export default function ChatThread({ noteId, quick = [], contextLabel, placehold
             <div className="text-body text-ink">
               {stream.text ? <Markdown text={stream.text} onStamp={onStamp} /> : (
                 <div className="text-faint">
-                  <span className="typing-caret">{stream.trying ? `A pensar · ${stream.trying}` : 'A pensar'}</span>
-                  {stream.lastFail && <div className="mt-1 text-small">Antes falhou: {stream.lastFail}</div>}
-                  {stream.local && <div className="mt-1 text-small">IA local: a primeira resposta pode demorar 30–60 s enquanto o modelo carrega.</div>}
+                  <span className="typing-caret">{stream.trying ? t('A pensar · {name}', { name: stream.trying }) : t('A pensar')}</span>
+                  {stream.lastFail && <div className="mt-1 text-small">{t('Antes falhou:')} {stream.lastFail}</div>}
+                  {stream.local && <div className="mt-1 text-small">{t('IA local: a primeira resposta pode demorar 30–60 s enquanto o modelo carrega.')}</div>}
                 </div>
               )}
               {stream.provider && <div className="mt-1.5 text-small text-faint">{PROVIDER_LABEL[stream.provider]}</div>}
@@ -205,8 +207,8 @@ export default function ChatThread({ noteId, quick = [], contextLabel, placehold
         {quick.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {quick.map((q) => (
-              <button key={q.label} type="button" disabled={!!stream} onClick={() => send(q.prompt, q.mode)} className="rounded-full bg-raised px-3 py-1.5 text-small text-ink transition-colors hover:bg-raised2 disabled:opacity-40">
-                {q.label}
+              <button key={q.label} type="button" disabled={!!stream} onClick={() => send(t(q.prompt), q.mode)} className="rounded-full bg-raised px-3 py-1.5 text-small text-ink transition-colors hover:bg-raised2 disabled:opacity-40">
+                {t(q.label)}
               </button>
             ))}
           </div>
@@ -215,8 +217,8 @@ export default function ChatThread({ noteId, quick = [], contextLabel, placehold
           {!hidePrivacy && (
             <div className="mb-2 flex items-center gap-2 text-small text-muted">
               <Lock size={12} />
-              <span className="flex-1">As conversas ficam guardadas só neste Mac.</span>
-              <button type="button" className="font-medium text-ink hover:underline" onClick={() => { localStorage.setItem('ln.privacyOk', '1'); setHidePrivacy(true); }}>OK</button>
+              <span className="flex-1">{t('As conversas ficam guardadas só neste computador.')}</span>
+              <button type="button" className="font-medium text-ink hover:underline" onClick={() => { localStorage.setItem('ln.privacyOk', '1'); setHidePrivacy(true); }}>{t('OK')}</button>
             </div>
           )}
           <div className="mb-1.5 flex items-center gap-1.5">
@@ -237,9 +239,9 @@ export default function ChatThread({ noteId, quick = [], contextLabel, placehold
               className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent py-2 text-body text-ink outline-none placeholder:text-faint"
             />
             {stream ? (
-              <IconButton label="Parar resposta" className="bg-ink text-ground hover:bg-ink hover:text-ground" onClick={cancel}><Square size={12} fill="currentColor" /></IconButton>
+              <IconButton label={t('Parar resposta')} className="bg-ink text-ground hover:bg-ink hover:text-ground" onClick={cancel}><Square size={12} fill="currentColor" /></IconButton>
             ) : (
-              <IconButton label="Enviar (Enter)" disabled={!input.trim()} className="bg-ink text-ground hover:bg-ink hover:text-ground disabled:bg-raised2 disabled:text-faint" onClick={() => send()}><ArrowUp size={16} /></IconButton>
+              <IconButton label={t('Enviar (Enter)')} disabled={!input.trim()} className="bg-ink text-ground hover:bg-ink hover:text-ground disabled:bg-raised2 disabled:text-faint" onClick={() => send()}><ArrowUp size={16} /></IconButton>
             )}
           </div>
         </div>

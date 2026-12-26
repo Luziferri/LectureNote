@@ -15,6 +15,7 @@ import { IS_MAC } from './lib/format.js';
 
 export default function App() {
   const ready = useStore((s) => s.ready);
+  useStore((s) => s.lang); // re-render every screen when the interface language changes
   const sidebarOpen = useStore((s) => s.sidebarOpen);
   const tab = useStore((s) => s.tabs.find((t) => t.key === s.activeKey));
 
