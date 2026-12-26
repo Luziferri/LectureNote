@@ -1,8 +1,8 @@
 {
   "name": "lecturenote",
   "productName": "LectureNote",
-  "version": "1.0.0",
-  "description": "Gravador de aulas para macOS com transcrição local (whisper.cpp) e IA híbrida gratuita.",
+  "version": "1.1.0",
+  "description": "Lecture recorder for macOS and Windows with local transcription (whisper.cpp) and free hybrid AI. English and Portuguese.",
   "main": "electron/boot.cjs",
   "type": "module",
   "author": "LectureNote",
@@ -12,6 +12,7 @@
     "dev": "concurrently -k -n vite,app \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build:renderer": "vite build",
     "start": "vite build && electron .",
+    "test": "node --test",
     "build:mac": "vite build && electron-builder --mac --arm64",
     "postinstall": "electron-builder install-app-deps",
     "build:win": "vite build && electron-builder --win --x64",
@@ -72,9 +73,9 @@
       "darkModeSupport": true,
       "minimumSystemVersion": "12.0",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "O LectureNote usa o microfone para gravar e transcrever as tuas aulas localmente.",
-        "NSAudioCaptureUsageDescription": "O LectureNote grava o áudio da aula para a transcrever.",
-        "NSScreenCaptureUsageDescription": "O LectureNote captura o ecrã quando anexas um slide à transcrição."
+        "NSMicrophoneUsageDescription": "LectureNote uses the microphone to record and transcribe your lectures on this Mac. / O LectureNote usa o microfone para gravar e transcrever as tuas aulas neste Mac.",
+        "NSAudioCaptureUsageDescription": "LectureNote records the lecture audio to transcribe it. / O LectureNote grava o áudio da aula para a transcrever.",
+        "NSScreenCaptureUsageDescription": "LectureNote captures the screen when you attach a slide to the transcript. / O LectureNote captura o ecrã quando anexas um slide à transcrição."
       }
     },
     "dmg": {

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('ln', {
     segment: on('transcript:segment'),
     recStatus: on('rec:status'),
     recError: on('rec:error'),
+    noteLanguage: on('note:language'),
     recFinished: on('rec:finished'),
     segmentRemoved: on('transcript:segment-removed'),
     languageHint: on('rec:language-hint'),

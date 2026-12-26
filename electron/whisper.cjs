@@ -3,6 +3,7 @@ const { execFile, spawn } = require('node:child_process');
 const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
+const { t } = require('./i18n.cjs');
 
 const MODELS = {
   tiny: { file: 'ggml-tiny.bin', size: '75 MB', note: 'Mais rápido, menos preciso' },
@@ -43,23 +44,49 @@ function setModelsDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+/** Where a program would be, following the system PATH (apps opened from the Finder get a very short one). */
+const onPath = (exe) => (process.env.PATH || '').split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, exe));
+
 function findBinary(custom) {
+  const exe = process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli';
   const candidates = [
     custom,
-    process.resourcesPath && path.join(process.resourcesPath, 'bin', process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli'),
+    process.resourcesPath && path.join(process.resourcesPath, 'bin', exe),
     '/opt/homebrew/bin/whisper-cli',
     '/usr/local/bin/whisper-cli',
     '/opt/homebrew/bin/whisper-cpp',
     '/usr/local/bin/whisper-cpp',
+    ...onPath(exe),
   ].filter(Boolean);
   return candidates.find((p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }) || null;
 }
 
 function findFfmpeg() {
-  return ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((p) => fs.existsSync(p)) || null;
+  const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  return [
+    process.resourcesPath && path.join(process.resourcesPath, 'bin', exe),
+    '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', ...onPath(exe),
+  ].find((p) => p && fs.existsSync(p)) || null;
 }
 
 const modelPath = (name) => path.join(modelsDir, (MODELS[name] || MODELS.base).file);
+const installed = (id) => !!MODELS[id] && fs.existsSync(modelPath(id));
+
+/** The model to use when none was asked for: the student's choice or, in 'auto', the fastest one installed. */
+const FAST_FIRST = ['base', 'small', 'tiny', 'medium', 'large-v3-turbo', 'large-v2', 'large-v3'];
+function pickModel(settings, model) {
+  const want = model || settings.whisperModel || 'auto';
+  return want !== 'auto' ? want : FAST_FIRST.find(installed) || 'base';
+}
+
+/** Is there anything to transcribe with? Throws the reason when there isn't. */
+function assertReady(settings, model) {
+  if (!findBinary(settings.whisperBinary)) throw noBinary();
+  if (!installed(pickModel(settings, model))) throw new Error(t('Modelo Whisper em falta. Descarrega-o nas Definições.'));
+}
+const noBinary = () => new Error(process.platform === 'darwin'
+  ? t('whisper-cli não encontrado. Corre: brew install whisper-cpp')
+  : t('O Whisper não foi encontrado: volta a extrair o zip completo da LectureNote.'));
 
 // Silero voice-activity detector (885 KB): whisper only sees stretches that contain human speech,
 // so ventilation, chatter far away or silence no longer turn into invented sentences.
@@ -84,15 +111,14 @@ async function ensureVad(net) {
 
 function status(settings) {
   const binary = findBinary(settings.whisperBinary);
-  const models = Object.entries(MODELS).map(([id, m]) => ({ id, ...m, installed: fs.existsSync(path.join(modelsDir, m.file)) }));
+  const models = Object.entries(MODELS).map(([id, m]) => ({
+    id, ...m, size: t(m.size), note: t(m.note), rec: m.rec && t(m.rec), installed: installed(id),
+  }));
   const model = settings.whisperModel || 'auto';
-  const ready = model === 'auto'
-    ? ['base', 'small', 'tiny'].some((id) => fs.existsSync(modelPath(id)))
-    : fs.existsSync(modelPath(model));
   return {
     binary,
     model,
-    modelReady: ready,
+    modelReady: installed(pickModel(settings)),
     modelsDir,
     models,
     ffmpeg: findFfmpeg(),
@@ -126,9 +152,9 @@ function cleanText(raw) {
 function whisperError(err) {
   const code = err.code ?? err.status;
   if (process.platform === 'win32' && (code === 3221225781 || code === -1073741515 || /0xC0000135|VCRUNTIME|MSVCP/i.test(err.message))) {
-    return 'Falta o «Microsoft Visual C++ Redistributable» no Windows. Instala-o em https://aka.ms/vs/17/release/vc_redist.x64.exe e volta a abrir a app.';
+    return t('Falta o «Microsoft Visual C++ Redistributable» no Windows. Instala-o em https://aka.ms/vs/17/release/vc_redist.x64.exe e volta a abrir a app.');
   }
-  return `whisper falhou: ${String(err.message).split('\n')[0]}`;
+  return t('O whisper falhou: {err}', { err: String(err.message).split('\n')[0] });
 }
 
 // 'pt' = Português de Portugal (default), 'pt-BR' = do Brasil. Whisper itself only knows "pt".
@@ -186,7 +212,7 @@ async function waitUp(port, proc, ms = 60_000) {
     try { const r = await fetch(`http://127.0.0.1:${port}/`); if (r.status < 500) return; } catch { /* not yet */ }
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error('whisper-server não respondeu');
+  throw new Error(t('O whisper-server não respondeu'));
 }
 
 function getServer(settings, modelId) {
@@ -248,7 +274,7 @@ async function viaServerNow(srv, wavPath, language, usePrompt) {
 
 /** Transcribe a WAV with a given model: persistent server when available, CLI otherwise. */
 async function transcribe(wavPath, { settings, language, model, usePrompt = false }) {
-  const modelId = model || settings.whisperModel || 'base';
+  const modelId = pickModel(settings, model);
   const srv = await getServer(settings, modelId);
   if (srv) {
     try { return await viaServer(srv, wavPath, language, usePrompt); } catch { /* fall back to the CLI below */ }
@@ -259,9 +285,9 @@ async function transcribe(wavPath, { settings, language, model, usePrompt = fals
 /** Transcribe one short WAV file with whisper-cli (fallback path). Resolves with plain text. */
 function transcribeFile(wavPath, { settings, language, usePrompt = false }) {
   const binary = findBinary(settings.whisperBinary);
-  if (!binary) return Promise.reject(new Error('whisper-cli não encontrado. Corre: brew install whisper-cpp'));
-  const model = modelPath(settings.whisperModel || 'base');
-  if (!fs.existsSync(model)) return Promise.reject(new Error('Modelo Whisper em falta. Descarrega-o nas Definições.'));
+  if (!binary) return Promise.reject(noBinary());
+  const model = modelPath(pickModel(settings));
+  if (!fs.existsSync(model)) return Promise.reject(new Error(t('Modelo Whisper em falta. Descarrega-o nas Definições.')));
   const args = ['-m', model, '-f', wavPath, '-l', langArg(language), '-t', String(settings.threads || 4), '-nt', '-np', '-sns', ...vadArgs(settings)];
   const prompt = usePrompt ? promptFor(language) : null;
   if (prompt) args.push('--prompt', prompt);
@@ -278,7 +304,8 @@ function transcribeFile(wavPath, { settings, language, usePrompt = false }) {
 /** Detect the spoken language once (on ≥8 s of speech) so auto mode stops switching languages per chunk. */
 function detectLanguage(wavPath, { settings, ...opts }) {
   const binary = findBinary(settings.whisperBinary);
-  const model = modelPath(settings.whisperModel || 'base');
+  const model = modelPath(pickModel(settings));
+  if (!binary || !fs.existsSync(model)) return Promise.resolve(null);
   return new Promise((resolve) => {
     execFile(binary, ['-m', model, '-f', wavPath, '-l', 'auto', '-dl', '-t', String(settings.threads || 4)], { timeout: 30_000 }, (err, stdout, stderr) => {
       const m = /auto-detected language: (\w+) \(p = ([\d.]+)\)/.exec(`${stdout}\n${stderr}`);
@@ -293,10 +320,10 @@ function detectLanguage(wavPath, { settings, ...opts }) {
  */
 function transcribeLong(filePath, { settings, language, onSegment }) {
   const binary = findBinary(settings.whisperBinary);
-  if (!binary) return Promise.reject(new Error('whisper-cli não encontrado. Corre: brew install whisper-cpp'));
-  const model = modelPath(settings.whisperModel || 'base');
-  if (!fs.existsSync(model)) return Promise.reject(new Error('Modelo Whisper em falta. Descarrega-o nas Definições.'));
-  const args = ['-m', model, '-f', filePath, '-l', langArg(language), '-t', String(settings.threads || 4), '-np', '-sns'];
+  if (!binary) return Promise.reject(noBinary());
+  const model = modelPath(pickModel(settings));
+  if (!fs.existsSync(model)) return Promise.reject(new Error(t('Modelo Whisper em falta. Descarrega-o nas Definições.')));
+  const args = ['-m', model, '-f', filePath, '-l', langArg(language), '-t', String(settings.threads || 4), '-np', '-sns', ...vadArgs(settings)];
   if (promptFor(language)) args.push('--prompt', promptFor(language));
   const re = /^\[(\d+):(\d+):(\d+)\.(\d+) --> (\d+):(\d+):(\d+)\.(\d+)\]\s*(.*)$/;
   const toMs = (h, m, s, ms) => ((+h * 60 + +m) * 60 + +s) * 1000 + +ms;
@@ -317,24 +344,24 @@ function transcribeLong(filePath, { settings, language, onSegment }) {
     });
     child.stderr.on('data', (d) => { errBuf = (errBuf + d.toString()).slice(-2000); });
     child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(whisperError({ code, message: `código ${code}: ${errBuf.split('\n').filter(Boolean).pop() || ''}` })))));
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(whisperError({ code, message: t('código {code}: {err}', { code, err: errBuf.split('\n').filter(Boolean).pop() || '' }) })))));
   });
 }
 
 function convertToWav(ffmpeg, input, output) {
   return new Promise((resolve, reject) => {
-    execFile(ffmpeg, ['-y', '-i', input, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', output], { timeout: 30 * 60_000 }, (err) => (err ? reject(new Error('ffmpeg não conseguiu converter o ficheiro.')) : resolve(output)));
+    execFile(ffmpeg, ['-y', '-i', input, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', output], { timeout: 30 * 60_000 }, (err) => (err ? reject(new Error(t('ffmpeg não conseguiu converter o ficheiro.'))) : resolve(output)));
   });
 }
 
 /** Download a ggml model from Hugging Face with progress (bytes). */
 async function downloadModel(name, net, onProgress) {
   const m = MODELS[name];
-  if (!m) throw new Error('Modelo desconhecido');
+  if (!m) throw new Error(t('Modelo desconhecido'));
   const dest = path.join(modelsDir, m.file);
   const tmp = `${dest}.part`;
   const res = await net.fetch(MODEL_URL(m.file));
-  if (!res.ok) throw new Error(`Download falhou (${res.status})`);
+  if (!res.ok) throw new Error(t('O download falhou ({status})', { status: res.status }));
   const total = Number(res.headers.get('content-length')) || 0;
   const out = fs.createWriteStream(tmp);
   const reader = res.body.getReader();
@@ -353,4 +380,4 @@ async function downloadModel(name, net, onProgress) {
   return dest;
 }
 
-module.exports = { ensureVad, cleanText, whisperError, MODELS, setModelsDir, status, findBinary, findFfmpeg, wavHeader, transcribe, transcribeFile, getServer, pruneServers, stopServers, detectLanguage, transcribeLong, convertToWav, downloadModel };
+module.exports = { ensureVad, assertReady, cleanText, whisperError, MODELS, setModelsDir, status, findBinary, findFfmpeg, wavHeader, transcribe, transcribeFile, getServer, pruneServers, stopServers, detectLanguage, transcribeLong, convertToWav, downloadModel };

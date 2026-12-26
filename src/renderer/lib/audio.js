@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 // Microphone capture → 16 kHz mono Int16 chunks of ≈3 s for whisper.cpp (text appears faster).
 // Chunks are cut at the quietest 20 ms between 2.0 s and 3.4 s so words are rarely split;
 // each paragraph is later re-transcribed whole in the main process for accuracy.
@@ -74,7 +76,7 @@ export class MicRecorder {
         },
       });
       this.streams.push(mic);
-      labels.push(mic.getAudioTracks()[0]?.label || 'Microfone');
+      labels.push(mic.getAudioTracks()[0]?.label || t('Microfone'));
     }
     if (source === 'system' || source === 'both') {
       let sys;
@@ -82,15 +84,15 @@ export class MicRecorder {
         sys = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
       } catch (err) {
         this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
-        throw new Error('Não foi possível captar o áudio do computador. No macOS, dá acesso em Definições do Sistema › Privacidade › Gravação de ecrã e de áudio do sistema.');
+        throw new Error(t('Não foi possível captar o áudio do computador. No macOS, dá acesso em Definições do Sistema › Privacidade › Gravação de ecrã e de áudio do sistema.'));
       }
       sys.getVideoTracks().forEach((t) => t.stop());
       if (!sys.getAudioTracks().length) {
         this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
-        throw new Error('O sistema não entregou áudio do computador. Atualiza o sistema operativo ou usa «Microfone».');
+        throw new Error(t('O sistema não entregou áudio do computador. Atualiza o sistema operativo ou usa «Microfone».'));
       }
       this.streams.push(sys);
-      labels.push('Áudio do computador');
+      labels.push(t('Áudio do computador'));
     }
     this.stream = this.streams[0];
     this.ctx = new AudioContext({ sampleRate: SR });
@@ -223,5 +225,5 @@ export class MicRecorder {
 
 export async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();
-  return devices.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || 'Microfone' }));
+  return devices.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || t('Microfone') }));
 }

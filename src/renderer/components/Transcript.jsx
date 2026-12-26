@@ -3,6 +3,7 @@ import { Highlighter, MessageSquarePlus, Copy, Pencil, ArrowDown, Trash2, X } fr
 import { useStore } from '../store.js';
 import { Avatar, IconButton, cx } from './ui.jsx';
 import { fmtTime, mediaUrl } from '../lib/format.js';
+import { t } from '../lib/i18n.js';
 
 function SpeakerName({ noteId, name }) {
   const [editing, setEditing] = useState(false);
@@ -19,7 +20,7 @@ function SpeakerName({ noteId, name }) {
     );
   }
   return (
-    <button type="button" onClick={() => setEditing(true)} title="Mudar o nome do orador em toda a aula" className="text-body font-semibold text-ink hover:underline">
+    <button type="button" onClick={() => setEditing(true)} title={t('Mudar o nome do orador em toda a aula')} className="text-body font-semibold text-ink hover:underline">
       {name}
     </button>
   );
@@ -42,13 +43,13 @@ function SegmentText({ seg, noteId, editing, setEditing, provisional }) {
         defaultValue={seg.text}
         onInput={(e) => { e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`; }}
         onBlur={(e) => { setEditing(false); if (e.target.value.trim() !== seg.text) updateSegment(noteId, seg.id, { text: e.target.value.trim() }); }}
-        onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); if (e.key === 'Enter' && e.metaKey) e.currentTarget.blur(); }}
+        onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.blur(); }}
         className="mt-1 w-full resize-none rounded-xl bg-raised px-3 py-2 text-read text-ink outline-none"
       />
     );
   }
   return (
-    <p className={cx('selectable mt-1 text-read transition-colors duration-500', provisional ? 'text-muted' : 'text-ink')} title={provisional ? 'Texto provisório: é corrigido quando o parágrafo terminar' : undefined}>
+    <p className={cx('selectable mt-1 text-read transition-colors duration-500', provisional ? 'text-muted' : 'text-ink')} title={provisional ? t('Texto provisório: é corrigido quando o parágrafo terminar') : undefined}>
       {seg.highlighted ? <span className="hl-mark">{seg.text}</span> : seg.text}
     </p>
   );
@@ -62,8 +63,8 @@ function Lightbox({ src, onClose }) {
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-10" onClick={onClose}>
-      <img src={src} alt="Slide anexado" className="max-h-full max-w-full rounded-xl" />
-      <IconButton label="Fechar" className="absolute right-5 top-5 text-white" onClick={onClose}><X size={18} /></IconButton>
+      <img src={src} alt={t('Slide anexado')} className="max-h-full max-w-full rounded-xl" />
+      <IconButton label={t('Fechar')} className="absolute right-5 top-5 text-white" onClick={onClose}><X size={18} /></IconButton>
     </div>
   );
 }
@@ -135,18 +136,18 @@ export default function Transcript({ noteId, data }) {
     if (nearBottom !== follow) setFollow(nearBottom);
   };
 
-  const copy = (text) => { navigator.clipboard.writeText(text); useStore.getState().toast('Parágrafo copiado'); };
+  const copy = (text) => { navigator.clipboard.writeText(text); useStore.getState().toast(t('Parágrafo copiado')); };
 
   return (
     <div className="relative h-full">
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-7 pb-44 pt-5">
         {!segments.length && (
           <div className="max-w-[560px] py-8">
-            <div className="text-section font-semibold">{isRec ? 'A ouvir a aula…' : 'Sem transcrição'}</div>
+            <div className="text-section font-semibold">{isRec ? t('A ouvir a aula…') : t('Sem transcrição')}</div>
             <p className="mt-1 text-body text-muted">
               {isRec
-                ? 'O texto aparece aqui a cada 4 segundos, transcrito no teu Mac pelo Whisper. Podes destacar, comentar ou anexar o slide a qualquer momento na barra de baixo.'
-                : 'Esta aula ainda não tem texto. Carrega em «Gravar» na barra de baixo para começar.'}
+                ? t('O texto aparece aqui a cada 4 segundos, transcrito no teu computador pelo Whisper. Podes destacar, comentar ou anexar o slide a qualquer momento na barra de baixo.')
+                : t('Esta aula ainda não tem texto. Carrega em «Gravar» na barra de baixo para começar.')}
             </p>
           </div>
         )}
@@ -157,11 +158,11 @@ export default function Transcript({ noteId, data }) {
               return (
                 <figure key={seg.id} id={`seg-${seg.id}`} className={cx('rise rounded-2xl py-3 pl-11', flashId === seg.id && 'flash')}>
                   <button type="button" onClick={() => setLightbox(mediaUrl(seg.image_path))} className="block overflow-hidden rounded-xl bg-surface">
-                    <img src={mediaUrl(seg.image_path)} alt={`Slide anexado aos ${fmtTime(seg.start_ms)}`} className="max-h-[340px] w-auto max-w-full object-contain" />
+                    <img src={mediaUrl(seg.image_path)} alt={t('Slide anexado aos {time}', { time: fmtTime(seg.start_ms) })} className="max-h-[340px] w-auto max-w-full object-contain" />
                   </button>
                   <figcaption className="mt-1.5 flex items-center gap-2 text-small text-faint">
                     <button type="button" className="tnum hover:text-ink" onClick={() => jumpTo(noteId, seg.start_ms, { segmentId: seg.id })}>{fmtTime(seg.start_ms)}</button>
-                    <span>Slide anexado</span>
+                    <span>{t('Slide anexado')}</span>
                   </figcaption>
                 </figure>
               );
@@ -181,7 +182,7 @@ export default function Transcript({ noteId, data }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex h-7 items-center gap-2.5">
                       <SpeakerName noteId={noteId} name={seg.speaker} />
-                      <button type="button" onClick={() => jumpTo(noteId, seg.start_ms, { segmentId: seg.id })} className="tnum text-small text-faint hover:text-accent-ink" title="Ir para este momento (carrega em ▶ ou espaço para ouvir)">
+                      <button type="button" onClick={() => jumpTo(noteId, seg.start_ms, { segmentId: seg.id })} className="tnum text-small text-faint hover:text-accent-ink" title={t('Ir para este momento (carrega em ▶ ou espaço para ouvir)')}>
                         {fmtTime(seg.start_ms)}
                       </button>
                     </div>
@@ -191,16 +192,16 @@ export default function Transcript({ noteId, data }) {
                         <span className="mt-1 h-3.5 w-[3px] shrink-0 rounded-full bg-accent" />
                         <p className="selectable flex-1 text-body text-ink">{c.text}</p>
                         <span className="tnum pt-0.5 text-small text-faint">{fmtTime(c.t_ms)}</span>
-                        <button type="button" aria-label="Apagar nota" onClick={() => removeAnnotation(noteId, c.id)} className="pt-0.5 text-faint opacity-0 hover:text-danger group-hover/c:opacity-100"><Trash2 size={13} /></button>
+                        <button type="button" aria-label={t('Apagar nota')} onClick={() => removeAnnotation(noteId, c.id)} className="pt-0.5 text-faint opacity-0 hover:text-danger group-hover/c:opacity-100"><Trash2 size={13} /></button>
                       </div>
                     ))}
                   </div>
                 </div>
                 <div className="absolute right-2 top-2 hidden items-center gap-0.5 rounded-full bg-raised p-0.5 group-hover:flex">
-                  <IconButton size="sm" label={seg.highlighted ? 'Remover destaque' : 'Destacar'} active={!!seg.highlighted} onClick={() => toggleHighlight(noteId, seg)}><Highlighter size={14} /></IconButton>
-                  <IconButton size="sm" label="Comentar" onClick={() => useStore.setState({ commentDraft: { noteId, tMs: seg.start_ms, segmentId: seg.id } })}><MessageSquarePlus size={14} /></IconButton>
-                  <IconButton size="sm" label="Editar texto" onClick={() => setEditing(seg.id)}><Pencil size={14} /></IconButton>
-                  <IconButton size="sm" label="Copiar" onClick={() => copy(seg.text)}><Copy size={14} /></IconButton>
+                  <IconButton size="sm" label={seg.highlighted ? t('Remover destaque') : t('Destacar')} active={!!seg.highlighted} onClick={() => toggleHighlight(noteId, seg)}><Highlighter size={14} /></IconButton>
+                  <IconButton size="sm" label={t('Comentar')} onClick={() => useStore.setState({ commentDraft: { noteId, tMs: seg.start_ms, segmentId: seg.id } })}><MessageSquarePlus size={14} /></IconButton>
+                  <IconButton size="sm" label={t('Editar texto')} onClick={() => setEditing(seg.id)}><Pencil size={14} /></IconButton>
+                  <IconButton size="sm" label={t('Copiar')} onClick={() => copy(seg.text)}><Copy size={14} /></IconButton>
                 </div>
               </div>
             );
@@ -208,10 +209,10 @@ export default function Transcript({ noteId, data }) {
 
           {isRec && (
             <div className="flex items-center gap-3 py-3 pl-11 text-small text-faint" aria-live="polite">
-              {recording.state === 'paused' ? 'Gravação em pausa'
-                : recording.state === 'finishing' ? 'A terminar a transcrição…'
-                  : recording.pending > 0 ? <span className="typing-caret">A transcrever</span>
-                    : recording.muted ? 'Microfone silenciado' : <span className="typing-caret">A ouvir</span>}
+              {recording.state === 'paused' ? t('Gravação em pausa')
+                : recording.state === 'finishing' ? t('A terminar a transcrição…')
+                  : recording.pending > 0 ? <span className="typing-caret">{t('A transcrever')}</span>
+                    : recording.muted ? t('Microfone silenciado') : <span className="typing-caret">{t('A ouvir')}</span>}
             </div>
           )}
         </div>
@@ -223,7 +224,7 @@ export default function Transcript({ noteId, data }) {
           onClick={() => { setFollow(true); scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }); }}
           className="rise absolute bottom-36 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-small font-medium text-ground shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
         >
-          <ArrowDown size={14} /> Voltar ao vivo
+          <ArrowDown size={14} /> {t('Voltar ao vivo')}
         </button>
       )}
       {lightbox && <Lightbox src={lightbox} onClose={() => setLightbox(null)} />}

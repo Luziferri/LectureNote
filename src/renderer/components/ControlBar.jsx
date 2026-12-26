@@ -8,6 +8,7 @@ import { IconButton, Menu, cx } from './ui.jsx';
 import { fmtTime, mediaUrl, sc } from '../lib/format.js';
 import { listMics } from '../lib/audio.js';
 import { AUDIO_PRESETS, currentPreset } from '../lib/audioPresets.js';
+import { t } from '../lib/i18n.js';
 
 export const SOURCES = [
   { id: 'mic', label: 'Microfone', hint: 'aula na sala' },
@@ -25,13 +26,13 @@ function SourceMenu({ during }) {
       placement="top"
       width={300}
       trigger={() => (
-        <button type="button" className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-small text-muted hover:bg-hover hover:text-ink" title="Fonte de áudio">
-          {cur.id === 'mic' ? <Mic size={14} /> : <Monitor size={14} />}{cur.label}<ChevronDown size={12} />
+        <button type="button" className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-small text-muted hover:bg-hover hover:text-ink" title={t('Fonte de áudio')}>
+          {cur.id === 'mic' ? <Mic size={14} /> : <Monitor size={14} />}{t(cur.label)}<ChevronDown size={12} />
         </button>
       )}
       items={[
-        { header: 'O que gravar' },
-        ...SOURCES.map((x) => ({ label: x.label, hint: x.hint, checked: x.id === cur.id, onClick: () => (during ? s.switchSource(x.id) : s.saveSettings({ audioSource: x.id })) })),
+        { header: t('O que gravar') },
+        ...SOURCES.map((x) => ({ label: t(x.label), hint: t(x.hint), checked: x.id === cur.id, onClick: () => (during ? s.switchSource(x.id) : s.saveSettings({ audioSource: x.id })) })),
       ]}
     />
   );
@@ -46,13 +47,13 @@ function ProfileMenu() {
       placement="top"
       width={320}
       trigger={() => (
-        <button type="button" className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-small text-muted hover:bg-hover hover:text-ink" title="Perfil de áudio">
-          {cur === 'custom' ? 'Áudio: personalizado' : `Áudio: ${AUDIO_PRESETS[cur].label}`}<ChevronDown size={12} />
+        <button type="button" className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-small text-muted hover:bg-hover hover:text-ink" title={t('Perfil de áudio')}>
+          {cur === 'custom' ? t('Áudio: personalizado') : t('Áudio: {name}', { name: t(AUDIO_PRESETS[cur].label) })}<ChevronDown size={12} />
         </button>
       )}
       items={[
-        { header: 'Perfil de áudio' },
-        ...Object.entries(AUDIO_PRESETS).map(([id, p]) => ({ label: p.label, checked: id === cur, onClick: () => useStore.getState().saveSettings(p.values) })),
+        { header: t('Perfil de áudio') },
+        ...Object.entries(AUDIO_PRESETS).map(([id, p]) => ({ label: t(p.label), checked: id === cur, onClick: () => useStore.getState().saveSettings(p.values) })),
       ]}
     />
   );
@@ -97,24 +98,24 @@ function Waveform({ active }) {
     draw();
     return () => cancelAnimationFrame(raf);
   }, [active]);
-  return <canvas ref={ref} style={{ width: 132, height: 32 }} aria-label="Nível do microfone" role="img" />;
+  return <canvas ref={ref} style={{ width: 132, height: 32 }} aria-label={t('Nível do microfone')} role="img" />;
 }
 
 function QuickActions({ noteId }) {
   const s = useStore.getState();
-  const t = () => s.currentMoment(noteId);
+  const now = () => s.currentMoment(noteId);
   return (
     <div className="flex items-center gap-0.5">
-      <IconButton label={sc("Destacar este momento (⇧⌘H)")} onClick={() => s.addAnnotation(noteId, 'highlight')}><Highlighter size={17} /></IconButton>
-      <IconButton label={sc("Comentar este momento (⇧⌘C)")} onClick={() => useStore.setState({ commentDraft: { noteId, tMs: t() } })}><MessageSquarePlus size={17} /></IconButton>
+      <IconButton label={sc(t('Destacar este momento (⇧⌘H)'))} onClick={() => s.addAnnotation(noteId, 'highlight')}><Highlighter size={17} /></IconButton>
+      <IconButton label={sc(t('Comentar este momento (⇧⌘C)'))} onClick={() => useStore.setState({ commentDraft: { noteId, tMs: now() } })}><MessageSquarePlus size={17} /></IconButton>
       <Menu
         align="right"
         placement="top"
         width={240}
-        trigger={() => <IconButton label="Anexar imagem ou slide"><ImagePlus size={17} /></IconButton>}
+        trigger={() => <IconButton label={t('Anexar imagem ou slide')}><ImagePlus size={17} /></IconButton>}
         items={[
-          { label: 'Capturar janela ou ecrã', icon: Monitor, hint: sc('⇧⌘S'), onClick: () => useStore.setState({ picker: { noteId, tMs: t() } }) },
-          { label: 'Escolher imagem…', icon: ImageUp, onClick: () => s.pickImage(noteId) },
+          { label: t('Capturar janela ou ecrã'), icon: Monitor, hint: sc('⇧⌘S'), onClick: () => useStore.setState({ picker: { noteId, tMs: now() } }) },
+          { label: t('Escolher imagem…'), icon: ImageUp, onClick: () => s.pickImage(noteId) },
         ]}
       />
     </div>
@@ -144,9 +145,9 @@ function RecorderBar({ noteId, note }) {
   const hint = useStore((st) => (st.languageHint?.noteId === noteId ? st.languageHint : null));
   const sig = r.signal?.quality;
   const SIG = {
-    good: { dot: 'bg-accent', text: 'Voz boa' },
-    weak: { dot: 'bg-warn', text: 'Voz fraca · aproxima o portátil' },
-    none: { dot: 'bg-danger', text: 'Sem voz' },
+    good: { dot: 'bg-accent', text: t('Voz boa') },
+    weak: { dot: 'bg-warn', text: t('Voz fraca · aproxima o portátil') },
+    none: { dot: 'bg-danger', text: t('Sem voz') },
   }[paused ? '' : sig];
   const dismiss = () => { useStore.setState({ languageHint: null }); window.ln.rec.dismissLanguageHint(noteId); };
 
@@ -156,9 +157,9 @@ function RecorderBar({ noteId, note }) {
       <div className="pointer-events-none absolute inset-x-0 bottom-[92px] z-10 flex justify-center px-7">
         <div className="rise pointer-events-auto flex items-center gap-3 rounded-2xl bg-ink px-4 py-2.5 text-body text-ground shadow-[0_10px_30px_rgba(0,0,0,0.4)]">
           <Languages size={15} />
-          <span>Parece que estão a falar <b>{hint.name}</b>, mas a aula está em {LANG_LABEL[lang] || lang}.</span>
-          <button type="button" className="rounded-full bg-ground px-3 py-1 text-small font-medium text-ink" onClick={() => { setLang(hint.lang === 'pt' ? 'pt' : hint.lang); useStore.setState({ languageHint: null }); }}>Mudar</button>
-          <button type="button" className="text-small opacity-70 hover:opacity-100" onClick={dismiss}>Ignorar</button>
+          <span>{t('Parece que estão a falar')} <b>{hint.name}</b>{t(', mas a aula está em')} {t(LANG_LABEL[lang] || lang)}.</span>
+          <button type="button" className="rounded-full bg-ground px-3 py-1 text-small font-medium text-ink" onClick={() => { setLang(hint.lang === 'pt' ? 'pt' : hint.lang); useStore.setState({ languageHint: null }); }}>{t('Mudar')}</button>
+          <button type="button" className="text-small opacity-70 hover:opacity-100" onClick={dismiss}>{t('Ignorar')}</button>
         </div>
       </div>
     )}
@@ -166,14 +167,14 @@ function RecorderBar({ noteId, note }) {
       <div className="flex flex-col items-start gap-1">
         <Waveform active={r.state === 'recording' && !r.muted} />
         {r.liveModel && (
-          <span className="text-[11px] leading-3 text-faint" title="Modelos Whisper em uso agora">
-            Ao vivo: <span className="text-muted">{r.liveModel}</span>
-            {r.refineModel && <> · {r.refining ? <span className="text-accent-ink">a corrigir com {r.refineModel}…</span> : <>Correção: <span className="text-muted">{r.refineModel}</span></>}</>}
+          <span className="text-[11px] leading-3 text-faint" title={t('Modelos Whisper em uso agora')}>
+            {t('Ao vivo:')} <span className="text-muted">{r.liveModel}</span>
+            {r.refineModel && <> · {r.refining ? <span className="text-accent-ink">{t('a corrigir com')} {r.refineModel}…</span> : <>{t('Correção:')} <span className="text-muted">{r.refineModel}</span></>}</>}
           </span>
         )}
         {SIG && (
-          <span className="flex items-center gap-1.5 text-[11px] leading-3 text-faint" title={r.signal?.rumbly ? 'Há ruído grave na sala: o filtro foi reforçado automaticamente' : undefined}>
-            <span className={cx('h-1.5 w-1.5 rounded-full', SIG.dot)} />{SIG.text}{r.signal?.rumbly && ' · filtro de ruído ativo'}
+          <span className="flex items-center gap-1.5 text-[11px] leading-3 text-faint" title={r.signal?.rumbly ? t('Há ruído grave na sala: o filtro foi reforçado automaticamente') : undefined}>
+            <span className={cx('h-1.5 w-1.5 rounded-full', SIG.dot)} />{SIG.text}{r.signal?.rumbly && t(' · filtro de ruído ativo')}
           </span>
         )}
       </div>
@@ -182,52 +183,52 @@ function RecorderBar({ noteId, note }) {
           placement="top"
           width={280}
           trigger={() => (
-            <button type="button" className="flex h-8 items-center gap-0.5 rounded-full px-2 text-muted hover:bg-hover hover:text-ink" title={`A gravar: ${r.micLabel || 'microfone'}`} aria-label="Escolher fonte de áudio e microfone">
+            <button type="button" className="flex h-8 items-center gap-0.5 rounded-full px-2 text-muted hover:bg-hover hover:text-ink" title={t('A gravar: {name}', { name: r.micLabel || t('microfone') })} aria-label={t('Escolher fonte de áudio e microfone')}>
               {(settings.audioSource || 'mic') === 'mic' ? <Mic size={16} /> : <Monitor size={16} />}<ChevronDown size={12} className="shrink-0" />
             </button>
           )}
           items={[
-            { header: 'O que gravar' },
-            ...SOURCES.map((x) => ({ label: x.label, hint: x.hint, checked: x.id === (settings.audioSource || 'mic'), onClick: () => s.switchSource(x.id) })),
+            { header: t('O que gravar') },
+            ...SOURCES.map((x) => ({ label: t(x.label), hint: t(x.hint), checked: x.id === (settings.audioSource || 'mic'), onClick: () => s.switchSource(x.id) })),
             'sep',
-            { header: 'Microfone' },
+            { header: t('Microfone') },
             ...mics.map((m) => ({ label: m.label, checked: (settings.micDeviceId || 'default') === m.id || r.micLabel?.startsWith(m.label), onClick: () => s.switchMic(m.id) })),
           ]}
         />
-        <IconButton label={r.muted ? sc('Ativar microfone (⇧⌘M)') : sc('Silenciar microfone (⇧⌘M)')} active={r.muted} onClick={s.toggleMute}>
+        <IconButton label={r.muted ? sc(t('Ativar microfone (⇧⌘M)')) : sc(t('Silenciar microfone (⇧⌘M)'))} active={r.muted} onClick={s.toggleMute}>
           <MicOff size={17} className={r.muted ? 'text-danger' : ''} />
         </IconButton>
         <Menu
           placement="top"
           width={200}
           trigger={() => (
-            <button type="button" className="flex h-8 items-center gap-1 rounded-full px-2.5 text-small text-muted hover:bg-hover hover:text-ink" title="Idioma">
-              <Languages size={14} />{LANG_LABEL[lang]}
+            <button type="button" className="flex h-8 items-center gap-1 rounded-full px-2.5 text-small text-muted hover:bg-hover hover:text-ink" title={t('Idioma')}>
+              <Languages size={14} />{t(LANG_LABEL[lang])}
             </button>
           )}
-          items={[{ header: 'Idioma falado' }, ...Object.entries(LANG_LABEL).map(([id, label]) => ({ label: id === 'auto' ? 'Automático' : label, checked: id === lang, onClick: () => setLang(id) }))]}
+          items={[{ header: t('Idioma falado') }, ...Object.entries(LANG_LABEL).map(([id, label]) => ({ label: id === 'auto' ? t('Automático') : t(label), checked: id === lang, onClick: () => setLang(id) }))]}
         />
       </div>
 
       <div className="flex flex-1 items-center justify-center gap-3">
-        <IconButton size="lg" label={paused ? sc('Retomar (⇧⌘P)') : sc('Pausar (⇧⌘P)')} className="bg-raised2" onClick={s.pauseRecording} disabled={finishing}>
+        <IconButton size="lg" label={paused ? sc(t('Retomar (⇧⌘P)')) : sc(t('Pausar (⇧⌘P)'))} className="bg-raised2" onClick={s.pauseRecording} disabled={finishing}>
           {paused ? <Play size={18} fill="currentColor" /> : <Pause size={18} fill="currentColor" />}
         </IconButton>
         <div className="min-w-[72px] text-center">
           <div className="tnum text-section font-semibold text-ink">{fmtTime(r.elapsedMs)}</div>
           <div className="text-[11px] leading-3 text-faint">
-            {r.state === 'starting' ? 'a iniciar' : finishing ? 'a terminar' : paused ? 'em pausa' : r.pending > 1 ? `${r.pending} na fila` : 'a gravar'}
+            {r.state === 'starting' ? t('a iniciar') : finishing ? t('a terminar') : paused ? t('em pausa') : r.pending > 1 ? t('{n} na fila', { n: r.pending }) : t('a gravar')}
           </div>
         </div>
         <button
           type="button"
           onClick={s.stopRecording}
           disabled={finishing}
-          aria-label="Parar gravação"
-          title={sc("Parar gravação (⇧⌘.)")}
+          aria-label={t('Parar gravação')}
+          title={sc(t('Parar gravação (⇧⌘.)'))}
           className="flex h-10 items-center gap-2 rounded-full bg-danger px-4 text-body font-medium text-white transition-[opacity,transform] hover:opacity-90 active:scale-95 disabled:opacity-50"
         >
-          {finishing ? <Loader2 size={14} className="animate-spin" /> : <Square size={12} fill="currentColor" />}Parar
+          {finishing ? <Loader2 size={14} className="animate-spin" /> : <Square size={12} fill="currentColor" />}{t('Parar')}
         </button>
       </div>
 
@@ -245,7 +246,7 @@ function PlayerBar({ noteId, data }) {
   const jump = useStore((s) => s.jump);
   const recording = useStore((s) => s.recording);
   const s = useStore.getState();
-  const [t, setT] = useState(0);
+  const [pos, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const read = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -328,23 +329,23 @@ function PlayerBar({ noteId, data }) {
             onMouseMove={(e) => setHover(posToMs(e.clientX))}
             onMouseLeave={() => setHover(null)}
             role="slider"
-            aria-label="Posição na gravação"
+            aria-label={t('Posição na gravação')}
             aria-valuemin={0}
             aria-valuemax={Math.round(duration / 1000)}
-            aria-valuenow={Math.round(t / 1000)}
+            aria-valuenow={Math.round(pos / 1000)}
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'ArrowRight') skip(5); if (e.key === 'ArrowLeft') skip(-5); }}
           >
             {chapters.map((c, i) => {
               const w = ((c.end_ms - c.start_ms) / duration) * 100;
-              const fill = Math.max(0, Math.min(1, (t - c.start_ms) / (c.end_ms - c.start_ms)));
+              const fill = Math.max(0, Math.min(1, (pos - c.start_ms) / (c.end_ms - c.start_ms)));
               return (
                 <div key={i} className="relative h-[3px] overflow-hidden rounded-full bg-control/60" style={{ width: `${w}%` }}>
                   <div className="absolute inset-y-0 left-0 bg-ink" style={{ width: `${fill * 100}%` }} />
                 </div>
               );
             })}
-            <span className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink" style={{ left: `${(t / duration) * 100}%` }} />
+            <span className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink" style={{ left: `${(pos / duration) * 100}%` }} />
           </div>
           {hover != null && (
             <div className="pointer-events-none absolute bottom-6 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl bg-ink px-3 py-1.5 text-center text-small text-ground" style={{ left: `${(hover / duration) * 100}%` }}>
@@ -354,9 +355,9 @@ function PlayerBar({ noteId, data }) {
           )}
         </div>
         <div className="flex items-center gap-1">
-          <span className="tnum w-14 text-small text-faint">{fmtTime(t)}</span>
+          <span className="tnum w-14 text-small text-faint">{fmtTime(pos)}</span>
           <div className="group/vol flex items-center">
-            <IconButton label={muted || volume === 0 ? 'Ativar som' : 'Silenciar'} active={muted || volume === 0} onClick={toggleMute}><VolIcon size={17} /></IconButton>
+            <IconButton label={muted || volume === 0 ? t('Ativar som') : t('Silenciar')} active={muted || volume === 0} onClick={toggleMute}><VolIcon size={17} /></IconButton>
             <input
               type="range"
               min={0}
@@ -364,21 +365,21 @@ function PlayerBar({ noteId, data }) {
               step={0.01}
               value={muted ? 0 : volume}
               onChange={(e) => { const v = Number(e.target.value); setVolume(v); setMuted(v === 0); }}
-              aria-label="Volume"
-              title={`Volume ${Math.round((muted ? 0 : volume) * 100)}%`}
+              aria-label={t('Volume')}
+              title={t('Volume {pct}%', { pct: Math.round((muted ? 0 : volume) * 100) })}
               className="h-1 w-20 cursor-pointer"
               style={{ accentColor: 'var(--text)' }}
             />
           </div>
           <div className="flex flex-1 items-center justify-center gap-1">
-            <IconButton label="Recuar 5 s" onClick={() => skip(-5)}><RotateCcw size={17} /></IconButton>
-            <IconButton size="lg" label={playing ? 'Pausa (espaço)' : 'Reproduzir (espaço)'} className="bg-ink text-ground hover:bg-ink hover:text-ground hover:opacity-90" onClick={toggle}>
+            <IconButton label={t('Recuar 5 s')} onClick={() => skip(-5)}><RotateCcw size={17} /></IconButton>
+            <IconButton size="lg" label={playing ? t('Pausa (espaço)') : t('Reproduzir (espaço)')} className="bg-ink text-ground hover:bg-ink hover:text-ground hover:opacity-90" onClick={toggle}>
               {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" className="ml-0.5" />}
             </IconButton>
-            <IconButton label="Avançar 5 s" onClick={() => skip(5)}><RotateCw size={17} /></IconButton>
-            <button type="button" onClick={cycleSpeed} className="tnum ml-1 h-8 w-12 rounded-full text-small font-medium text-muted hover:bg-hover hover:text-ink" title="Velocidade">{speed}×</button>
+            <IconButton label={t('Avançar 5 s')} onClick={() => skip(5)}><RotateCw size={17} /></IconButton>
+            <button type="button" onClick={cycleSpeed} className="tnum ml-1 h-8 w-12 rounded-full text-small font-medium text-muted hover:bg-hover hover:text-ink" title={t('Velocidade')}>{speed}×</button>
           </div>
-          <IconButton label="Continuar a gravar nesta aula" disabled={!!recording} onClick={() => s.startRecording(noteId)}><Circle size={15} className="text-danger" fill="currentColor" /></IconButton>
+          <IconButton label={t('Continuar a gravar nesta aula')} disabled={!!recording} onClick={() => s.startRecording(noteId)}><Circle size={15} className="text-danger" fill="currentColor" /></IconButton>
           <QuickActions noteId={noteId} />
           <span className="tnum w-14 text-right text-small text-faint">{fmtTime(duration)}</span>
         </div>
@@ -397,14 +398,14 @@ function IdleBar({ noteId }) {
       <Waveform active={false} />
       <SourceMenu />
       <ProfileMenu />
-      <div className="flex-1 text-body text-muted">{recording ? 'Há outra aula a gravar.' : 'Pronto para gravar.'}</div>
+      <div className="flex-1 text-body text-muted">{recording ? t('Há outra aula a gravar.') : t('Pronto para gravar.')}</div>
       <button
         type="button"
         onClick={() => s.startRecording(noteId)}
         disabled={!!recording}
         className="flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-body font-medium text-ground transition-[opacity,transform] hover:opacity-90 active:scale-95 disabled:opacity-40"
       >
-        <span className="h-2.5 w-2.5 rounded-full bg-danger" />Gravar
+        <span className="h-2.5 w-2.5 rounded-full bg-danger" />{t('Gravar')}
       </button>
     </Shell>
   );

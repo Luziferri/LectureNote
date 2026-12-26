@@ -1,37 +1,39 @@
 # LectureNote
 
-Gravador de aulas para desktop com transcrição em tempo real, resumos e chat com IA. Funciona no macOS (Apple Silicon) e no Windows.
+**English** · [Português](README.pt.md)
 
-Criei-o porque as apps deste género (Otter, Notta, etc.) limitam os minutos por mês ou cobram subscrição. No LectureNote a transcrição corre no teu computador, sem limites. A parte de IA usa os planos gratuitos de vários fornecedores e passa sozinha para o seguinte quando um deles falha.
+A desktop lecture recorder with real-time transcription, summaries and AI chat. Runs on macOS (Apple Silicon) and Windows, in English and Portuguese.
+
+I built it because apps like Otter and Notta cap your monthly minutes or charge a subscription. In LectureNote the transcription runs on your own computer, with no limit. The AI features use the free plans of several providers and move on to the next one when a provider fails.
 
 ---
 
-## Funcionalidades
+## Features
 
-- **Transcrição em tempo real e offline** com [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (Metal no Mac). O texto aparece enquanto o professor fala.
-- **Segunda passagem automática**: cada parágrafo é re-transcrito com um modelo maior quando fecha, o que melhora bastante a precisão em português.
-- **Deteção de idioma**: Português, English e Nederlands.
-- **Distinguir vozes** (diarização) com sherpa-onnx, para separar quem está a falar.
-- **Resumos, esquemas e chat sobre a aula**, com streaming da resposta.
-- **Chat global** para fazer perguntas sobre todas as aulas ao mesmo tempo.
-- **IA híbrida e gratuita**: Gemini, Groq, Cerebras, OpenRouter, Mistral, NVIDIA NIM, SambaNova, Z.ai, e modo offline com Ollama ou LM Studio.
-- **Durante a aula** podes destacar momentos, escrever notas, comentar e capturar slides do ecrã.
-- **Pesquisa instantânea** (`⌘K`) em todas as transcrições (SQLite FTS5).
-- **Importar áudio** já gravado e **exportar** para Markdown ou PDF.
-- **Tema claro e escuro**, atalhos de teclado para tudo.
+- **Real-time offline transcription** with [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (Metal on the Mac). The text appears while the lecturer is speaking.
+- **Automatic second pass**: when a paragraph closes, it is transcribed again with a larger model, which makes the text much more accurate.
+- **Lecture language detection**, separate from the language of the app.
+- **Telling voices apart** (diarization) with sherpa-onnx, to separate who is speaking.
+- **Summaries, outlines and chat about a lecture**, with streamed answers.
+- **Global chat** to ask questions about all your lectures at once.
+- **Free hybrid AI**: Gemini, Groq, Cerebras, OpenRouter, NVIDIA NIM and Z.ai have free plans. Mistral and SambaNova also work, with a payment method. Ollama and LM Studio work offline.
+- **During the lecture** you can highlight moments, write notes, comment and capture slides from the screen.
+- **Instant search** (`⌘K`) across all transcripts (SQLite FTS5).
+- **Import** existing recordings and **export** to Markdown or PDF.
+- **Light and dark themes**, and keyboard shortcuts for the main actions.
 
-## Stack
+## What's new in 1.1.0
 
-| Camada | Tecnologia |
-| --- | --- |
-| App | Electron |
-| Interface | React 18, Vite, Tailwind CSS, Zustand |
-| Transcrição | whisper.cpp (`whisper-server`), ffmpeg |
-| Vozes | sherpa-onnx |
-| Dados | SQLite (better-sqlite3) com FTS5 |
-| IA | APIs compatíveis com OpenAI + Gemini + Ollama |
+- The whole app works in English and Portuguese.
+- Imported recordings use the most accurate model you have installed, and the voice detector.
+- The AI no longer replaces lecture titles you wrote yourself.
+- ffmpeg is found on Windows, and HEIC photos can be attached on the Mac.
 
-## Instalação
+## Language
+
+The app follows your computer: Portuguese when that is the system language, English otherwise. You can change it in **Settings › General › App language**. Menus, exports and AI answers follow the same choice.
+
+## Installation
 
 ### macOS (Apple Silicon)
 
@@ -41,70 +43,109 @@ cd LectureNote
 chmod +x scripts/setup-mac.sh && ./scripts/setup-mac.sh
 ```
 
-O script instala o `whisper-cpp` e o `ffmpeg` via Homebrew, descarrega os modelos do Whisper e corre o `npm install`. Os modelos também podem ser descarregados dentro da app em **Definições › Transcrição**.
+The script installs `whisper-cpp` and `ffmpeg` with Homebrew, downloads the Whisper models and runs `npm install`. You can also download models inside the app, in **Settings › Transcription**.
 
-### Comandos
+### Windows (x64)
 
-| Comando | Descrição |
+The repository does not include the whisper.cpp binaries. Before you run `npm install` and `npm run build:win`, put `whisper-cli.exe`, `whisper-server.exe` and their `.dll` files, from the [whisper.cpp releases](https://github.com/ggerganov/whisper.cpp/releases), in `vendor/win/bin`. The build creates a `.zip` in `release/`.
+
+Without ffmpeg you can import `.wav`, `.mp3`, `.flac` and `.ogg`. For other formats, run `winget install ffmpeg`.
+
+### Updating
+
+If the app is already installed on your Mac, run this in the project folder, then quit LectureNote (`⌘Q`) and open it again:
+
+```bash
+git pull
+npm install
+npm run push-update
+```
+
+Your lectures and settings are kept.
+
+### Commands
+
+| Command | Description |
 | --- | --- |
-| `npm run dev` | Modo de desenvolvimento com hot reload |
-| `npm start` | Compila a interface e abre a app |
-| `npm run build:mac` | Gera o `.dmg` e o `.zip` para Apple Silicon |
-| `npm run build:win` | Gera a versão para Windows (x64) |
-| `npm run push-update` | Atualiza a app instalada sem a reinstalar |
+| `npm run dev` | Development mode with hot reload |
+| `npm start` | Builds the interface and opens the app |
+| `npm test` | Runs the tests, including a check for missing translations |
+| `npm run build:mac` | Creates the `.dmg` and `.zip` for Apple Silicon |
+| `npm run build:win` | Creates the Windows version (x64) |
+| `npm run push-update` | Updates the installed app without reinstalling it |
 
-> A app não é assinada com um Developer ID. Na primeira abertura no Mac: botão direito na app › **Abrir**, ou `xattr -cr /Applications/LectureNote.app`.
+> The app is not signed with a Developer ID. The first time you open it on a Mac, right-click the app › **Open**, or run `xattr -cr /Applications/LectureNote.app`.
 
-## Configurar a IA
+## Setting up the AI
 
-Em **Definições › Inteligência artificial** colas as keys dos fornecedores que quiseres usar (todos têm plano gratuito) e escolhes a ordem. Se um fornecedor falhar ou chegar ao limite, a app passa ao seguinte. Sem internet, usa o Ollama ou o LM Studio local.
+In **Settings › Artificial intelligence**, paste the keys of the providers you want to use and choose their order. If a provider fails or reaches its limit, the app moves to the next one. Without internet, it uses your local Ollama or LM Studio.
 
-As keys ficam encriptadas com o Keychain do sistema (`safeStorage`) e nunca saem do teu computador, exceto para o fornecedor respetivo.
+Keys are encrypted with the system keychain (`safeStorage`) and are only ever sent to the provider they belong to. Audio never leaves your computer; when you use a cloud AI, the transcript text is sent to that provider.
 
-## Como funciona a transcrição
+## How transcription works
 
-1. O microfone é capturado a 16 kHz mono num AudioWorklet e cortado em blocos de ~3 s, sempre no ponto mais silencioso.
-2. Cada bloco vai para um `whisper-server` que mantém o modelo carregado em memória, por isso a latência é baixa.
-3. Se o Whisper se atrasar, os blocos em espera são juntos numa só chamada.
-4. Quando um parágrafo fecha (15–30 s), é re-transcrito inteiro com o modelo `small` e o texto provisório é substituído.
-5. No modo automático, o idioma é detetado nos primeiros segundos de fala e depois fica fixo.
+1. The microphone is captured at 16 kHz mono in an AudioWorklet and cut into blocks of about 3 s, always at the quietest point.
+2. Each block goes to a `whisper-server` that keeps the model in memory, so latency stays low.
+3. If Whisper falls behind, the waiting blocks are joined into one call.
+4. When a paragraph closes, all of it is transcribed again with the most accurate model installed for that language, and the provisional text is replaced.
+5. In automatic mode, the language is detected in the first seconds of speech and then stays fixed.
 
-## Atalhos
+## Shortcuts
 
-| Durante a aula | | Geral | |
+On Windows, use `Ctrl` instead of `⌘`.
+
+| During a lecture | | General | |
 | --- | --- | --- | --- |
-| `⇧⌘P` | Pausar | `⌘N` | Nova aula |
-| `⇧⌘M` | Silenciar | `⌘K` | Pesquisar |
-| `⇧⌘H` | Destacar | `⌘O` | Importar áudio |
-| `⇧⌘C` | Nota | `⇧⌘L` | Mudar tema |
-| `⇧⌘S` | Capturar slide | `⌘,` | Definições |
-| `⇧⌘.` | Parar | | |
+| `⇧⌘P` | Pause | `⌘N` | New lecture |
+| `⇧⌘M` | Mute | `⌘K` | Search |
+| `⇧⌘H` | Highlight | `⌘O` | Import audio |
+| `⇧⌘C` | Note | `⇧⌘L` | Change theme |
+| `⇧⌘S` | Capture slide | `⌘,` | Settings |
+| `⇧⌘.` | Stop | | |
 
-## Onde ficam os dados
+## Where your data lives
 
-Tudo é guardado localmente em `~/Library/Application Support/LectureNote/` (no Windows, em `%APPDATA%\LectureNote`):
+Everything is stored locally in `~/Library/Application Support/LectureNote/` (on Windows, `%APPDATA%\LectureNote`):
 
-- `lecturenote.db`: aulas, transcrições, destaques, notas, resumos e conversas
+- `lecturenote.db`: lectures, transcripts, highlights, notes, summaries and chats
 - `audio/`, `images/`, `models/`
 
-## Estrutura do projeto
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+| App | Electron |
+| Interface | React 18, Vite, Tailwind CSS, Zustand |
+| Transcription | whisper.cpp (`whisper-server`), ffmpeg |
+| Voices | sherpa-onnx |
+| Data | SQLite (`node:sqlite`) with FTS5 |
+| AI | OpenAI-compatible APIs, Gemini, Ollama |
+
+## Project structure
 
 ```
 electron/
-  main.cjs        janela, menu, IPC, gravação, captura de slides
-  preload.cjs     API segura exposta à interface
-  db.cjs          SQLite + pesquisa FTS5
-  whisper.cjs     whisper-server, deteção de idioma, download de modelos
-  diarize.cjs     distinção de vozes (sherpa-onnx)
-  ai.cjs          fornecedores de IA, streaming e fallback
-  exporter.cjs    exportação para Markdown e PDF
+  main.cjs        window, menu, IPC, recording, slide capture
+  preload.cjs     safe API exposed to the interface
+  db.cjs          SQLite and FTS5 search
+  whisper.cjs     whisper-server, language detection, model downloads
+  diarize.cjs     telling voices apart (sherpa-onnx)
+  ai.cjs          AI providers, streaming and fallback
+  prompts.cjs     AI instructions in each language
+  i18n.cjs        translations for menus, dialogs, exports and errors
+  exporter.cjs    Markdown and PDF export
 src/renderer/
   components/     interface (React)
-  lib/            captura de áudio, formatação, markdown
-  store.js        estado global (Zustand)
-scripts/          setup, after-pack e atualização
+  lib/            audio capture, formatting, markdown, translations (en.js)
+  store.js        global state (Zustand)
+test/             tests (node:test)
+scripts/          setup, after-pack and update
 ```
 
-## Licença
+### Translations
+
+The Portuguese text in the code is the translation key: `t('Nova aula')`. The English versions are in `src/renderer/lib/en.js` (interface) and `electron/i18n.cjs` (main process). `npm test` fails when a phrase has no translation.
+
+## License
 
 [MIT](LICENSE)

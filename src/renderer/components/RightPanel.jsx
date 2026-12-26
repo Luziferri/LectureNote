@@ -4,6 +4,7 @@ import { useStore } from '../store.js';
 import { Button, IconButton, cx } from './ui.jsx';
 import ChatThread from './ChatThread.jsx';
 import { fmtTime, mediaUrl, sc } from '../lib/format.js';
+import { t } from '../lib/i18n.js';
 
 const QUICK = [
   { label: 'Resumir tópicos principais', prompt: 'Resume os tópicos principais desta aula numa lista curta, com o minuto de cada um.' },
@@ -22,12 +23,12 @@ function Outline({ noteId, data }) {
     const enough = data.segments.filter((x) => x.kind === 'text').reduce((n, x) => n + x.text.length, 0) > 200;
     return (
       <div className="px-5 py-4">
-        <div className="text-section font-semibold">Índice automático</div>
+        <div className="text-section font-semibold">{t('Índice automático')}</div>
         <p className="mt-1 text-body text-muted">
-          {enough ? 'Há texto suficiente para gerar o índice da aula com timestamps.' : 'O índice aparece quando houver alguns minutos de aula. Durante a gravação atualiza-se sozinho a cada ~3 minutos.'}
+          {enough ? t('Há texto suficiente para gerar o índice da aula com timestamps.') : t('O índice aparece quando houver alguns minutos de aula. Durante a gravação atualiza-se sozinho a cada ~3 minutos.')}
         </p>
         <Button className="mt-4" variant="primary" disabled={!enough || busy} onClick={() => generateOutline(noteId)}>
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}{busy ? 'A gerar…' : 'Gerar índice'}
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}{busy ? t('A gerar…') : t('Gerar índice')}
         </Button>
       </div>
     );
@@ -36,9 +37,9 @@ function Outline({ noteId, data }) {
   return (
     <div className="h-full overflow-y-auto px-5 pb-6">
       <div className="flex items-center justify-between py-3">
-        <span className="text-small text-faint">{s.sections.length} secções</span>
+        <span className="text-small text-faint">{s.sections.length} {s.sections.length === 1 ? t('secção') : t('secções')}</span>
         <button type="button" onClick={() => generateOutline(noteId)} disabled={busy} className="inline-flex items-center gap-1 text-small text-muted hover:text-ink disabled:opacity-50">
-          <RefreshCw size={12} className={busy ? 'animate-spin' : ''} />{busy ? 'A atualizar' : 'Atualizar'}
+          <RefreshCw size={12} className={busy ? 'animate-spin' : ''} />{busy ? t('A atualizar') : t('Atualizar')}
         </button>
       </div>
       <ol className="space-y-1">
@@ -73,17 +74,17 @@ function Comments({ noteId, data }) {
   if (!data.annotations.length) {
     return (
       <div className="px-5 py-4">
-        <div className="text-section font-semibold">Sem destaques nem notas</div>
-        <p className="mt-1 text-body text-muted">Durante a aula, usa os botões à direita do «Parar» para destacar o momento, escrever uma nota ligada ao minuto ou anexar o slide. Tudo aparece aqui.</p>
+        <div className="text-section font-semibold">{t('Sem destaques nem notas')}</div>
+        <p className="mt-1 text-body text-muted">{t('Durante a aula, usa os botões à direita do «Parar» para destacar o momento, escrever uma nota ligada ao minuto ou anexar o slide. Tudo aparece aqui.')}</p>
       </div>
     );
   }
   return (
     <div className="h-full overflow-y-auto px-3 pb-6">
       <div className="flex gap-4 px-2 py-3 text-small text-faint">
-        <span><span className="tnum text-ink">{counts.highlight || 0}</span> destaques</span>
-        <span><span className="tnum text-ink">{counts.comment || 0}</span> notas</span>
-        <span><span className="tnum text-ink">{counts.image || 0}</span> slides</span>
+        <span><span className="tnum text-ink">{counts.highlight || 0}</span> {counts.highlight === 1 ? t('destaque') : t('destaques')}</span>
+        <span><span className="tnum text-ink">{counts.comment || 0}</span> {counts.comment === 1 ? t('nota') : t('notas')}</span>
+        <span><span className="tnum text-ink">{counts.image || 0}</span> {counts.image === 1 ? t('slide') : t('slides')}</span>
       </div>
       <ul className="space-y-1">
         {data.annotations.map((a) => {
@@ -95,17 +96,17 @@ function Comments({ noteId, data }) {
                 <K.icon size={15} className={cx('mt-0.5 shrink-0', a.kind === 'highlight' ? 'text-accent-ink' : 'text-muted')} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-small">
-                    <span className="font-medium text-ink">{K.label}</span>
+                    <span className="font-medium text-ink">{t(K.label)}</span>
                     <span className="tnum text-faint">{fmtTime(a.t_ms)}</span>
                   </div>
                   {a.kind === 'comment' && <p className="mt-1 text-body text-ink">{a.text}</p>}
                   {a.kind === 'image' && a.image_path && <img src={mediaUrl(a.image_path)} alt="" className="mt-2 max-h-28 rounded-lg" />}
                   {a.kind !== 'image' && seg?.text && <p className="mt-1 line-clamp-2 text-body text-muted">{seg.text}</p>}
-                  {a.kind === 'highlight' && !seg && <p className="mt-1 text-body text-faint">Momento sem texto transcrito</p>}
+                  {a.kind === 'highlight' && !seg && <p className="mt-1 text-body text-faint">{t('Momento sem texto transcrito')}</p>}
                 </div>
               </button>
               <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100">
-                <IconButton size="sm" label="Apagar" onClick={() => removeAnnotation(noteId, a.id)}><Trash2 size={13} /></IconButton>
+                <IconButton size="sm" label={t('Apagar')} onClick={() => removeAnnotation(noteId, a.id)}><Trash2 size={13} /></IconButton>
               </div>
             </li>
           );
@@ -122,7 +123,7 @@ export default function RightPanel({ noteId, data }) {
   return (
     <aside className="flex w-[400px] min-w-0 shrink-0 flex-col overflow-hidden rounded-card bg-surface">
       <div className="flex h-14 shrink-0 items-center gap-5 border-b border-rule px-5" role="tablist">
-        {[['chat', 'AI Chat'], ['outline', 'Outline'], ['comments', `Comments${n ? ` ${n}` : ''}`]].map(([id, label]) => (
+        {[['chat', t('AI Chat')], ['outline', t('Outline')], ['comments', `${t('Comments')}${n ? ` ${n}` : ''}`]].map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -136,7 +137,7 @@ export default function RightPanel({ noteId, data }) {
           </button>
         ))}
         <div className="flex-1" />
-        <IconButton label={sc("Recolher painel (⌘⌥B)")} onClick={() => useStore.setState({ rightOpen: false })}><ChevronsRight size={16} /></IconButton>
+        <IconButton label={sc(t('Recolher painel (⌘⌥B)'))} onClick={() => useStore.setState({ rightOpen: false })}><ChevronsRight size={16} /></IconButton>
       </div>
       <div className="min-h-0 flex-1">
         {tab === 'chat' && (
@@ -144,7 +145,7 @@ export default function RightPanel({ noteId, data }) {
             noteId={noteId}
             quick={QUICK}
             contextLabel="@Note"
-            placeholder="Pergunta qualquer coisa sobre esta aula"
+            placeholder={t('Pergunta qualquer coisa sobre esta aula')}
             onStamp={(ms) => jumpTo(noteId, ms)}
           />
         )}

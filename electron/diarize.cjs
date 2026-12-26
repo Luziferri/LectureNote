@@ -5,13 +5,14 @@ const { fork, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { t } = require('./i18n.cjs');
 
 const SEG_URL = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2';
 const EMB_URL = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx';
 
 async function download(net, url, dest) {
   const res = await net.fetch(url);
-  if (!res.ok) throw new Error(`Download falhou (${res.status})`);
+  if (!res.ok) throw new Error(t('O download falhou ({status})', { status: res.status }));
   const tmp = `${dest}.part`;
   fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
   fs.renameSync(tmp, dest);
@@ -26,7 +27,7 @@ async function ensureModels(modelsDir, net) {
   if (!fs.existsSync(segModel)) {
     const tarFile = path.join(dir, 'segmentation.tar.bz2');
     await download(net, SEG_URL, tarFile);
-    await new Promise((resolve, reject) => execFile('tar', ['xjf', tarFile, '-C', dir], (err) => (err ? reject(new Error('Não foi possível extrair o modelo de segmentação')) : resolve())));
+    await new Promise((resolve, reject) => execFile('tar', ['xjf', tarFile, '-C', dir], (err) => (err ? reject(new Error(t('Não foi possível extrair o modelo de segmentação'))) : resolve())));
     fs.rmSync(tarFile, { force: true });
   }
   if (!fs.existsSync(embModel)) await download(net, EMB_URL, embModel);
@@ -43,7 +44,7 @@ function findTurns(job) {
     let errTail = '';
     child.stderr?.on('data', (d) => { errTail = (errTail + d).slice(-500); });
     child.on('message', (m) => { child.kill(); m.ok ? resolve(m.turns) : reject(new Error(m.error)); });
-    child.on('exit', (code) => { if (code) reject(new Error(`A análise de vozes terminou com erro (${code}). ${errTail}`)); });
+    child.on('exit', (code) => { if (code) reject(new Error(t('A análise de vozes terminou com erro ({code}). {err}', { code, err: errTail }))); });
     child.send(job);
   });
 }

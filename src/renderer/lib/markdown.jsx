@@ -4,8 +4,6 @@ import { parseStamp } from './format.js';
 // Tiny, safe Markdown renderer for AI answers (no HTML injection).
 // Supports: paragraphs, - / 1. lists, ### headings, **bold**, *italic*, `code`, and [mm:ss] timestamps.
 
-const STAMP = /\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g;
-
 function inline(text, onStamp, keyBase) {
   const out = [];
   const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*|\[\d{1,2}:\d{2}(?::\d{2})?\])/g;
@@ -74,4 +72,3 @@ export function Markdown({ text, onStamp }) {
   );
 }
 
-export const hasStamps = (t) => STAMP.test(t);
